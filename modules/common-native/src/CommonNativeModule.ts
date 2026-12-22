@@ -10,6 +10,8 @@ declare class CommonNativeModule extends NativeModule<CommonNativeModuleEvents> 
     // --- Image Processing ---
     flipImage(uri: string): Promise<string>;
     rotateImage(uri: string, orientation: number): Promise<string>;
+    /** Android only: writes one frame of the video (at timeMs) to a cache JPEG and returns its path. */
+    getVideoThumbnail(uri: string, timeMs: number): Promise<string>;
     getSizeAndResize(
         contentUri: string,
         type: string,

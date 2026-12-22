@@ -6,6 +6,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.os.CancellationSignal
@@ -45,6 +46,31 @@ class CommonNativeModule : Module() {
     // Define constants exported to JS
     Property("mainURL") { "https://www.sticknet.org" }
     Property("cacheDirectoryPath") { appContext.reactContext?.cacheDir?.absolutePath ?: "" }
+
+    // --- Video ---
+
+    // Extracts one frame of a video to a JPEG in the cache directory and returns its path. Replaces the
+    // react-native-ffmpeg frame grab the pre-Expo project used for video previews on Android.
+    AsyncFunction("getVideoThumbnail") { uri: String, timeMs: Int ->
+      val retriever = MediaMetadataRetriever()
+      try {
+        val parsed = Uri.parse(uri)
+        when (parsed.scheme) {
+          "content" -> retriever.setDataSource(context, parsed)
+          "file" -> retriever.setDataSource(parsed.path)
+          else -> retriever.setDataSource(uri)
+        }
+        val frame = retriever.getFrameAtTime(timeMs * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+          ?: retriever.getFrameAtTime(-1)
+          ?: throw Exception("Could not extract a frame from video: $uri")
+        val file = File(context.cacheDir, "video-thumb-${UUID.randomUUID()}.jpg")
+        FileOutputStream(file).use { out -> frame.compress(Bitmap.CompressFormat.JPEG, 90, out) }
+        frame.recycle()
+        file.absolutePath
+      } finally {
+        retriever.release()
+      }
+    }
 
     // --- Image Processing ---
 

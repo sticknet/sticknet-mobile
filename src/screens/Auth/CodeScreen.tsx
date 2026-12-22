@@ -76,7 +76,6 @@ class CodeScreen extends Component<CodeScreenProps, CodeScreenState> {
         this.setState({timerCounter: setInterval(this.timing.bind(this, currentTime), 1000)});
         if (Platform.OS === 'android') {
             changeNavigationBarColor('#000000');
-            StatusBar.setBackgroundColor('#fff');
         }
         globalData.initialRoute = this.props.route.name;
         this.props.navigation.setParams({

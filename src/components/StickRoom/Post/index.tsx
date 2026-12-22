@@ -194,9 +194,10 @@ const Post: FC<Props> = (props) => {
                                     )
                                 ) : null}
                                 {message.audio ? (
-                                    Platform.OS === 'ios' ? (
+                                    props.audioRecording ? (
                                         <AudioPlayer message={message} wrapped />
                                     ) : (
+                                        // Shown only until the recording's metadata has been decrypted.
                                         <Text style={{color: 'grey', fontStyle: 'italic'}}>Audio Message</Text>
                                     )
                                 ) : null}
@@ -276,6 +277,8 @@ const mapStateToProps = (state: IApplicationState, ownProps: PostOwnProps) => {
         prevMessage: ownProps.prevMessageId ? state.messages[ownProps.roomId][ownProps.prevMessageId] : null,
         files: message.files,
         audio: message.audio,
+        // recording metadata is fetched asynchronously after the message arrives (decryptAudio)
+        audioRecording: message.audio ? state.chatAudio[message.audio] : undefined,
         user,
         currentUser: state.auth.user as TUser,
         isSessionPending: user ? state.pendingSessions[stickId + user.id] : false,

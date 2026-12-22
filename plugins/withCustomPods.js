@@ -26,7 +26,7 @@ module.exports = (config) => {
         cur = bc.build_settings['IPHONEOS_DEPLOYMENT_TARGET']
         if cur.nil? || Gem::Version.new(cur.to_s) < Gem::Version.new(min_ios)
           bc.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = min_ios
-        endreb
+        end
       end
     end
 

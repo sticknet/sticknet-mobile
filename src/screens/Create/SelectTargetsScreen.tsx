@@ -207,7 +207,6 @@ class SelectTargetsScreen extends Component<Props, SelectTargetsScreenState> {
         const {groups, connections} = this.props;
         return (
             <FlashList
-                estimatedItemSize={groups.length + connections.length + 2}
                 data={this.state.displayedItems}
                 renderItem={this.renderItem}
                 ItemSeparatorComponent={this.separator}

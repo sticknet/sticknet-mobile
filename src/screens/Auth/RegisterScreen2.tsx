@@ -10,6 +10,7 @@ import {
     Text,
     TextInput,
     View,
+    TextInputInstance,
 } from 'react-native';
 import {connect} from 'react-redux';
 import CheckIcon from '@sticknet/react-native-vector-icons/Feather';
@@ -40,7 +41,7 @@ interface RegisterScreen2State {
 }
 
 class RegisterScreen2 extends Component<RegisterScreen2Props, RegisterScreen2State> {
-    private input = createRef<TextInput>();
+    private input = createRef<TextInputInstance>();
 
     private waiting = false;
 
@@ -61,7 +62,6 @@ class RegisterScreen2 extends Component<RegisterScreen2Props, RegisterScreen2Sta
         this.navListener = this.props.navigation.addListener('focus', () => {
             if (Platform.OS === 'android') {
                 changeNavigationBarColor('#000000');
-                StatusBar.setBackgroundColor('#fff');
             }
             globalData.initialRoute = this.props.route.name;
             this.input.current?.focus();
@@ -124,6 +124,11 @@ class RegisterScreen2 extends Component<RegisterScreen2Props, RegisterScreen2Sta
         if (username.match(/^[a-zA-Z0-9_]+$/) || username === '') {
             this.setState({username});
         } else {
+            // The input is uncontrolled (see render), so strip the character natively instead of relying on a
+            // controlled value to reject it.
+            const cleaned = username.replace(/[^a-zA-Z0-9_]/g, '');
+            this.input.current?.setNativeProps({text: cleaned});
+            this.setState({username: cleaned});
             Alert.alert('Invalid character!', 'A Username may contain letters a-z, numbers 0-9 and "_"', [
                 {text: 'Ok!', style: 'cancel'},
             ]);
@@ -152,7 +157,10 @@ class RegisterScreen2 extends Component<RegisterScreen2Props, RegisterScreen2Sta
                         onChangeText={this.onChangeText}
                         selectionColor="#6060FF"
                         autoFocus
-                        value={this.state.username}
+                        // Uncontrolled: writing `value` back on every keystroke re-set the native text while the
+                        // keyboard was still composing, which showed as flicker on Android (Samsung keyboard).
+                        autoCapitalize="none"
+                        autoCorrect={false}
                         style={s.input}
                         maxLength={25}
                         testID="username-input"
@@ -191,6 +199,10 @@ const s = StyleSheet.create({
         color: '#0F0F28',
     },
     input: {
+        // Fill the row: without a width of its own the field is measured from its text, so on every keystroke
+        // Android first scrolls the text inside the old width and then jumps when the new width arrives.
+        flex: 1,
+        paddingRight: 56, // keep the text clear of the absolutely positioned indicator
         fontSize: 32,
         color: '#0F0F28',
     },

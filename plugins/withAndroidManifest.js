@@ -11,6 +11,23 @@ module.exports = function withCustomAndroidManifest(config) {
         application.$['android:usesCleartextTraffic'] = 'true';
         application.$['android:networkSecurityConfig'] = '@xml/network_security_config';
 
+        // Package visibility (<queries>) for wallet deep links and the YouTube player.
+        // Not an Expo config field, so it is applied here rather than in app.config.js.
+        if (!manifest.queries) {
+            manifest.queries = [{}];
+        }
+        const queries = manifest.queries[0];
+        queries.intent = queries.intent || [];
+        if (!queries.intent.some((i) => i.action?.[0]?.$?.['android:name'] === 'com.google.android.youtube.api.service.START')) {
+            queries.intent.push({action: [{$: {'android:name': 'com.google.android.youtube.api.service.START'}}]});
+        }
+        queries.package = queries.package || [];
+        for (const name of ['io.metamask', 'com.wallet.crypto.trustapp', 'io.gnosis.safe', 'me.rainbow', 'org.toshi']) {
+            if (!queries.package.some((p) => p.$?.['android:name'] === name)) {
+                queries.package.push({$: {'android:name': name}});
+            }
+        }
+
         // Add uses-feature for camera (optional)
         if (!manifest['uses-feature']) {
             manifest['uses-feature'] = [];

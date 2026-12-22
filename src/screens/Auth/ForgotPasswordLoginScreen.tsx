@@ -9,6 +9,7 @@ import {
     TouchableOpacity,
     TouchableWithoutFeedback,
     View,
+    TextInputInstance,
 } from 'react-native';
 import {connect} from 'react-redux';
 
@@ -39,7 +40,7 @@ interface ForgotPasswordLoginScreenState {
 }
 
 class ForgotPasswordLoginScreen extends Component<ForgotPasswordLoginScreenProps, ForgotPasswordLoginScreenState> {
-    private input = createRef<TextInput>();
+    private input = createRef<TextInputInstance>();
 
     constructor(props: ForgotPasswordLoginScreenProps) {
         super(props);

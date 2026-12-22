@@ -9,8 +9,17 @@ import {isIphoneXD} from '@/src/utils';
 import s from './style';
 import {colors} from '@/src/foundations';
 
-export const StackOptions: {headerTitleAlign: 'center' | 'left'} = {
-    headerTitleAlign: 'left',
+// iOS 26+ wraps every custom headerLeft/headerRight item in a Liquid Glass capsule with a 36pt minimum width.
+// Tab titles ("Chats", "Vault", the Sticknet logo) are rendered as headerLeft items, so they ended up in a
+// cramped glass pill. Turn the item backgrounds off everywhere to keep the plain header look.
+export const HeaderItemOptions = {
+    headerLeftBackgroundVisible: false,
+    headerRightBackgroundVisible: false,
+} as const;
+
+export const StackOptions = {
+    ...HeaderItemOptions,
+    headerTitleAlign: 'left' as const,
 };
 
 interface StickOptionsParams {

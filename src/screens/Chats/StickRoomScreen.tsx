@@ -22,7 +22,6 @@ import PendingModal from '@/src/components/Modals/PendingModal';
 import type {IApplicationState, TGroup, TMessage, TUser} from '@/src/types';
 import type {ChatStackParamList} from '@/src/navigators/types';
 import colors from '@/src/foundations/colors';
-import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 let isActive = true;
 
@@ -38,6 +37,17 @@ type Props = StickRoomScreenProps & ReduxProps;
 const StickRoomScreen: React.FC<Props> = (props) => {
     const params = props.route.params;
     const listRef = useRef<FlatList<TMessage>>(null);
+    // KeyboardAvoidingView measures itself relative to its parent, so it must be told how much sits above
+    // it (status bar, native header, top tab bar). Measure that instead of guessing: the values differ per
+    // device and navigator, and a short offset leaves the composer under the keyboard.
+    const containerRef = useRef<React.ComponentRef<typeof View>>(null);
+    const [keyboardOffset, setKeyboardOffset] = useState(0);
+    const measureKeyboardOffset = () => {
+        if (Platform.OS !== 'ios') return;
+        containerRef.current?.measureInWindow((_x: number, y: number) => {
+            if (Number.isFinite(y) && y >= 0) setKeyboardOffset(y);
+        });
+    };
 
     const didMount = async () => {
         if (params.isGroup && !props.fetchedGroupMembers) {
@@ -52,7 +62,6 @@ const StickRoomScreen: React.FC<Props> = (props) => {
     };
 
     const [keyboardHeight, setKeyboardHeight] = useState(0);
-
 
     useEffect(() => {
         didMount();
@@ -76,7 +85,7 @@ const StickRoomScreen: React.FC<Props> = (props) => {
         const showSub = Keyboard.addListener('keyboardDidShow', (e) => {
             setKeyboardHeight(e.endCoordinates.height);
             // Scroll to bottom when keyboard appears
-            listRef.current?.scrollToOffset({ offset: 0, animated: true });
+            listRef.current?.scrollToOffset({offset: 0, animated: true});
         });
         const hideSub = Keyboard.addListener('keyboardDidHide', () => {
             setKeyboardHeight(0);
@@ -166,43 +175,44 @@ const StickRoomScreen: React.FC<Props> = (props) => {
             </TouchableOpacity>
         );
     };
-    const {bottom} = useSafeAreaInsets();
     return (
-        <KeyboardAvoidingView
-            style={{ flex: 1 }}
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-            keyboardVerticalOffset={Platform.OS === 'ios' ? bottom + 90 : 0}
-        >
-            <SafeAreaView style={{flex: 1, backgroundColor: colors.lightWhite}}>
-                {memberRequests()}
-                <FlatList
-                    ref={listRef}
-                    data={Object.values(props.messages)}
-                    renderItem={renderItem}
-                    keyExtractor={(message) => message.id}
-                    inverted
-                    initialNumToRender={25}
-                    contentContainerStyle={{paddingTop: 24, flexGrow: 1}}
-                    style={{ flex: 1 }}
-                    onScroll={onScroll}
-                    onEndReached={onEndReached}
-                    ListFooterComponent={footer}
-                    ListFooterComponentStyle={{flex: 1, justifyContent: 'flex-start'}}
-                />
-                <View style={[s.toolbar, { paddingBottom: Platform.OS === 'android' ? keyboardHeight : 0 }]}>
-                    <Composer target={props.target} />
-                </View>
-                <MessageModal />
-                <ReactionsModal />
-                <RepliedModal />
-                <PendingModal
-                    isVisible={!!props.pendingModal}
-                    hideModal={() => props.dispatchAppTempProperty({pendingModal: null})}
-                    // @ts-ignore
-                    name={props.pendingModal?.nameOfUser}
-                />
-            </SafeAreaView>
-        </KeyboardAvoidingView>
+        <View style={{flex: 1, backgroundColor: colors.lightWhite}} ref={containerRef} onLayout={measureKeyboardOffset}>
+            <KeyboardAvoidingView
+                style={{flex: 1, backgroundColor: colors.lightWhite}}
+                behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                keyboardVerticalOffset={Platform.OS === 'ios' ? keyboardOffset : 0}
+            >
+                <SafeAreaView style={{flex: 1, backgroundColor: colors.lightWhite}}>
+                    {memberRequests()}
+                    <FlatList
+                        ref={listRef}
+                        data={Object.values(props.messages)}
+                        renderItem={renderItem}
+                        keyExtractor={(message) => message.id}
+                        inverted
+                        initialNumToRender={25}
+                        contentContainerStyle={{paddingTop: 24, flexGrow: 1}}
+                        style={{flex: 1}}
+                        onScroll={onScroll}
+                        onEndReached={onEndReached}
+                        ListFooterComponent={footer}
+                        ListFooterComponentStyle={{flex: 1, justifyContent: 'flex-start'}}
+                    />
+                    <View style={[s.toolbar, {paddingBottom: Platform.OS === 'android' ? keyboardHeight : 0}]}>
+                        <Composer target={props.target} />
+                    </View>
+                    <MessageModal />
+                    <ReactionsModal />
+                    <RepliedModal />
+                    <PendingModal
+                        isVisible={!!props.pendingModal}
+                        hideModal={() => props.dispatchAppTempProperty({pendingModal: null})}
+                        // @ts-ignore
+                        name={props.pendingModal?.nameOfUser}
+                    />
+                </SafeAreaView>
+            </KeyboardAvoidingView>
+        </View>
     );
 };
 

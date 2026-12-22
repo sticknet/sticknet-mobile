@@ -64,6 +64,27 @@ interface CacheFileParams {
     callback?: (uri: string) => void;
 }
 
+/**
+ * An expired or denied presigned URL returns a small error document (HTTP 403, a few hundred bytes).
+ * The encrypted payload is always at least the unpadded size, so anything smaller must not reach the
+ * decryptor, whose debug build asserts on bad input.
+ */
+async function isUsableEncryptedDownload(res: any, expectedSize: number | string | undefined, label: string) {
+    const status = res?.respInfo?.status;
+    let downloaded = -1;
+    try {
+        downloaded = Number((await BlobUtil.fs.stat(res.data)).size);
+    } catch (e) {
+        // fall through; treated as unusable below
+    }
+    const expected = Number(expectedSize) || 0;
+    if (status !== 200 || downloaded < expected) {
+        console.warn(`Skipping decrypt of ${label}: HTTP ${status}, ${downloaded} bytes downloaded, expected at least ${expected}`);
+        return false;
+    }
+    return true;
+}
+
 async function cacheFileExecute(params: CacheFileParams, dispatch: Dispatch) {
     const {file, isPreview, context, callback} = params;
     const isVault = context.startsWith('vault');
@@ -96,6 +117,10 @@ async function cacheFileExecute(params: CacheFileParams, dispatch: Dispatch) {
                 });
             });
         fetchingUri[uriKey!] = false;
+        if (!(await isUsableEncryptedDownload(res, fileSize, uriKey!))) {
+            await dispatch({type: download.DOWNLOADED, payload: uriKey});
+            return;
+        }
         let uri;
         if (isVault) uri = await StickProtocol.decryptFileVault(res.data, cipher!, fileSize!.toString(), outputPath);
         else
@@ -217,6 +242,10 @@ export function cachePhoto({image, type = '', isConnected}: CachePhotoParams) {
                     return;
                 }
                 fetchingUri[image.id.toString()] = false;
+                if (!(await isUsableEncryptedDownload(res, fileSize, `photo ${id}`))) {
+                    dispatch({type: download.DOWNLOADED, payload: id});
+                    return;
+                }
                 const uri = await StickProtocol.decryptFile(
                     image.user.id,
                     stickId,

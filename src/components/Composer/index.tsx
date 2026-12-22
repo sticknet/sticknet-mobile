@@ -9,6 +9,7 @@ import {
     TextInput,
     TouchableOpacity,
     View,
+    TextInputInstance,
 } from 'react-native';
 import {connect, ConnectedProps} from 'react-redux';
 import {widthPercentageToDP as w} from 'react-native-responsive-screen';
@@ -54,7 +55,7 @@ type ReduxProps = ConnectedProps<typeof connector>;
 type Props = ReduxProps & ChatInputOwnProps;
 
 const ChatInput: React.FC<Props> = (props) => {
-    const inputRef = useRef<TextInput>(null);
+    const inputRef = useRef<TextInputInstance | null>(null);
     const [text, setText] = useState('');
     const [timer, setTimer] = useState(0);
     const [isRecording, setIsRecording] = useState(false);
@@ -254,7 +255,7 @@ const ChatInput: React.FC<Props> = (props) => {
                     style={{justifyContent: 'center', alignItems: 'center', width: 24, height: 40}}
                     hitSlop={{right: 12, top: 12, bottom: 12}}
                     testID="composer-action-button">
-                    {!text && Platform.OS === 'ios' ? (
+                    {!text ? (
                         <Animated.View
                             style={[s.micContainer, {transform: [{scale: vsAnimation}], opacity: vsAnimation}]}>
                             <Icon name="microphone" size={28} color="silver" thin />
@@ -298,10 +299,8 @@ const ChatInput: React.FC<Props> = (props) => {
                 });
             setText('');
             animateSent();
-        } else if (Platform.OS === 'ios') {
-            if (!isRecording) shouldStartRecording();
-            else finishRecording();
-        }
+        } else if (!isRecording) shouldStartRecording();
+        else finishRecording();
     };
 
     const formatTime = (millis: number) => {
@@ -481,6 +480,7 @@ const s = StyleSheet.create({
         marginBottom: Platform.OS === 'android' ? globalData.bottomBarHeight : 0,
     },
     input: {
+        color: colors.black,
         fontSize: 15,
         lineHeight: 20,
         borderWidth: StyleSheet.hairlineWidth,

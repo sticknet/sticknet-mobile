@@ -1,5 +1,5 @@
 import React, {Component, createRef} from 'react';
-import {Keyboard, KeyboardEvent, Platform, StatusBar, StyleSheet, Text, TextInput, View} from 'react-native';
+import {Keyboard, KeyboardEvent, Platform, StatusBar, StyleSheet, Text, TextInput, View, TextInputInstance} from 'react-native';
 import {connect, ConnectedProps} from 'react-redux';
 import changeNavigationBarColor from 'react-native-navigation-bar-color';
 import {widthPercentageToDP as w} from 'react-native-responsive-screen';
@@ -24,7 +24,7 @@ interface State {
 }
 
 class RegisterScreen1 extends Component<Props, State> {
-    private input = createRef<TextInput>();
+    private input = createRef<TextInputInstance>();
 
     private keyboardDidShowListener?: {remove: () => void};
 
@@ -43,7 +43,6 @@ class RegisterScreen1 extends Component<Props, State> {
         this.navListener = this.props.navigation.addListener('focus', () => {
             if (Platform.OS === 'android') {
                 changeNavigationBarColor('#000000');
-                StatusBar.setBackgroundColor('#fff');
             }
             globalData.initialRoute = this.props.route.name;
             this.input.current?.focus();

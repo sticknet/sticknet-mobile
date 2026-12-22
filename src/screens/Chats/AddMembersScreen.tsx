@@ -232,6 +232,7 @@ class AddMembersScreen extends Component<AddMembersScreenProps, AddMembersScreen
                         testID="search-input"
                         style={s.input}
                         placeholder="Search your connections..."
+                        placeholderTextColor="grey"
                         selectionColor="#6060FF"
                         onChangeText={this.search}
                     />

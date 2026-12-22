@@ -25,6 +25,7 @@ import {Back, Icon, Next, ProfilePremiumIcon, Title} from '@/src/components';
 import CommonGroup from './CommonGroup';
 import CreateGroup from './CreateGroup';
 import type {ProfileStackParamList} from './types';
+import {HeaderItemOptions} from './options';
 
 const Stack = createNativeStackNavigator<ProfileStackParamList>();
 
@@ -294,7 +295,7 @@ const ProfileGroup: FC = () => (
 );
 
 const ProfileStack: FC = () => (
-    <Stack.Navigator initialRouteName="Profile">
+    <Stack.Navigator initialRouteName="Profile" screenOptions={HeaderItemOptions}>
         {ProfileGroup({})}
         {CommonGroup(tabName)}
         {CreateGroup({})}

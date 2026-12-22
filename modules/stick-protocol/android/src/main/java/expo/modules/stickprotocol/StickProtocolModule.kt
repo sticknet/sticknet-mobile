@@ -20,6 +20,7 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.OutputStream
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 class StickProtocolModule : Module() {
@@ -31,6 +32,7 @@ class StickProtocolModule : Module() {
 
     override fun definition() = ModuleDefinition {
         Name("StickProtocol")
+
 
         Events("KeysProgress")
 
@@ -354,42 +356,19 @@ class StickProtocolModule : Module() {
       }
     }
 
-    fun getLocalUri(context: android.content.Context, path: String, type: String): File {
-      val imageUri = Uri.parse(path)
-      val file = File(context.externalCacheDir, imageUri.lastPathSegment ?: "temp")
-      FileOutputStream(file).use { fileOutputStream ->
-          val inputStream = if (type.startsWith("image")) {
-              val assetDescriptor = context.contentResolver.openAssetFileDescriptor(imageUri, "r")
-              FileInputStream(assetDescriptor?.fileDescriptor)
-          } else {
-              val bitmap = getVideoThumbnail(context, imageUri)
-              val bos = ByteArrayOutputStream()
-              bitmap?.compress(Bitmap.CompressFormat.PNG, 100, bos)
-              ByteArrayInputStream(bos.toByteArray())
-          }
-          copy(inputStream, fileOutputStream)
-          inputStream.close()
-      }
+    // Copies the bytes behind a content:// URI into a cache file so the encryptor can read a plain path.
+    // Must copy the real bytes for every media type: an earlier version substituted a 96x96 thumbnail for
+    // videos, so the uploaded "video" was a tiny PNG and playback failed on the receiving side.
+    fun getLocalUri(context: android.content.Context, path: String, @Suppress("UNUSED_PARAMETER") type: String): File {
+      val uri = Uri.parse(path)
+      val dir = context.externalCacheDir ?: context.cacheDir
+      val file = File(dir, uri.lastPathSegment?.replace('/', '_') ?: "temp-${UUID.randomUUID()}")
+      val inputStream = context.contentResolver.openInputStream(uri)
+          ?: throw Exception("Cannot open content URI: $path")
+      inputStream.use { input -> FileOutputStream(file).use { output -> copy(input, output) } }
       return file
     }
 
-    @Suppress("DEPRECATION")
-    private fun getVideoThumbnail(context: android.content.Context, uri: Uri): Bitmap? {
-      return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-          try {
-              context.contentResolver.loadThumbnail(uri, Size(96, 96), CancellationSignal())
-          } catch (e: Exception) {
-              null
-          }
-      } else {
-          MediaStore.Video.Thumbnails.getThumbnail(
-              context.contentResolver,
-              uri.lastPathSegment?.toLongOrNull() ?: 0L,
-              MediaStore.Images.Thumbnails.MICRO_KIND,
-              null
-          )
-      }
-    }
 
 private fun mapToJson(map: Map<String, Any?>): JSONObject {
     val json = JSONObject()

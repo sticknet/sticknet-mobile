@@ -18,6 +18,7 @@ public class StickProtocolModule: Module {
     public func definition() -> ModuleDefinition {
         Name("StickProtocol")
 
+
         Events("KeysProgress", "PhotoLibraryObserver")
 
         // --- resetDatabase ---
@@ -27,7 +28,7 @@ public class StickProtocolModule: Module {
 
         // --- reInitialize ---
         AsyncFunction("reInitialize") { (bundle: [String: Any], password: String, userId: String) -> Bool in
-            sp.reInitialize(bundle: bundle, password: password, userId: userId) { progEvent in
+            sp.reInitialize(bundle: normalized(bundle), password: password, userId: userId) { progEvent in
                 self.sendEvent("KeysProgress", [
                     "progress": progEvent["progress"],
                     "total": progEvent["total"]
@@ -38,7 +39,7 @@ public class StickProtocolModule: Module {
 
         // --- decryptPreKeys ---
         AsyncFunction("decryptPreKeys") { (preKeys: [[String: Any]]) -> Bool in
-            sp.decryptPreKeys(preKeys: preKeys)
+            sp.decryptPreKeys(preKeys: normalized(preKeys))
             return true
         }
 
@@ -86,7 +87,7 @@ public class StickProtocolModule: Module {
 
         // --- decryptDSKs ---
         AsyncFunction("decryptDSKs") { (DSKs: [[String: Any]]) -> Bool in
-            for dsk in DSKs {
+            for dsk in normalized(DSKs) {
                 sp.initStickySession(
                     senderId: dsk["senderId"] as! String,
                     stickId: dsk["stickId"] as! String,
@@ -152,7 +153,7 @@ public class StickProtocolModule: Module {
 
         // --- initPairwiseSession ---
         AsyncFunction("initPairwiseSession") { (bundle: [String: Any]) in
-            sp.initPairwiseSession(bundle: bundle)
+            sp.initPairwiseSession(bundle: normalized(bundle))
         }
 
         // --- pairwiseSessionExists ---
@@ -192,7 +193,7 @@ public class StickProtocolModule: Module {
 
         // --- reinitMyStickySession ---
         AsyncFunction("reinitMyStickySession") { (userId: String, senderKey: [String: Any]) -> Bool in
-            sp.reinitMyStickySession(userId: userId, senderKey: senderKey)
+            sp.reinitMyStickySession(userId: userId, senderKey: normalized(senderKey))
             return true
         }
 
@@ -306,6 +307,31 @@ public class StickProtocolModule: Module {
     }
 
     // --- Helper Methods ---
+
+    /// expo-modules-core hands JS numbers inside `[String: Any]` arguments to Swift as `Double`
+    /// (and booleans as `Bool`). StickProtocolLib force-casts those values (`as! UInt32`,
+    /// `as! Int32`, `as! Bool`), which only succeeds for `NSNumber`-backed values. Re-box them so
+    /// the casts keep working; the Android module does the equivalent in Kotlin.
+    private func normalized(_ value: Any) -> Any {
+        switch value {
+        case let dict as [String: Any]:
+            return dict.mapValues { normalized($0) }
+        case let array as [Any]:
+            return array.map { normalized($0) }
+        case let number as NSNumber:
+            return number
+        default:
+            return value
+        }
+    }
+
+    private func normalized(_ dict: [String: Any]) -> [String: Any] {
+        return dict.mapValues { normalized($0) }
+    }
+
+    private func normalized(_ array: [[String: Any]]) -> [[String: Any]] {
+        return array.map { normalized($0) }
+    }
 
     private func reEncryptCipher(cipher: String, currentPass: String, newPass: String) -> String {
         let encryptedSecret = String(cipher.dropLast(44))

@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef} from 'react';
 
 import {
     Alert,
@@ -50,7 +50,9 @@ type Props = AuthenticationScreenProps & ReduxProps;
 
 const AuthenticationScreen: React.FC<Props> = (props) => {
     let keyboardDidShowListener: EmitterSubscription;
-    const [email, setEmail] = useState('');
+    // Uncontrolled on purpose: holding the email in state re-rendered the whole screen (icons, buttons,
+    // AppKit hook) on every keystroke and made typing feel heavy. The value is only needed on submit.
+    const emailRef = useRef('');
     useEffect(() => {
         if (Platform.OS === 'android') {
             changeNavigationBarColor('#000000');
@@ -97,7 +99,8 @@ const AuthenticationScreen: React.FC<Props> = (props) => {
             const callbacks = authNavCallbacks(props, props.walletVerified, 'wallet');
             props.handleWalletVerified({...callbacks, ethereumAddress: props.walletVerified});
         }
-    }, [props]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [props.walletVerified]);
 
     const keyboardDidShow = (e: KeyboardEvent) => {
         if (!props.keyboardHeight)
@@ -105,14 +108,15 @@ const AuthenticationScreen: React.FC<Props> = (props) => {
     };
 
     const handleContinue = () => {
+        const email = emailRef.current.toLowerCase();
         props.requestEmailCode({
-            email: email.toLowerCase(),
-            callback: (registered) =>
-                props.navigation.replace('Code', {method: 'email', authId: email.toLowerCase(), registered}),
+            email,
+            callback: (registered) => props.navigation.replace('Code', {method: 'email', authId: email, registered}),
         });
     };
 
     const checkInput = async () => {
+        const email = emailRef.current;
         if (Config.TESTING === '1' && email === '') {
             props.createE2EUser(() =>
                 props.register({
@@ -153,8 +157,12 @@ const AuthenticationScreen: React.FC<Props> = (props) => {
                         width={w('90%')}
                         // style={{marginTop: 16}}
                         inputStyle={{borderColor: colors.black}}
-                        onChangeText={(value) => setEmail(value.trim())}
-                        value={email}
+                        onChangeText={(value) => {
+                            emailRef.current = value.trim();
+                        }}
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                        keyboardType="email-address"
                         testID="email"
                     />
                     <Button

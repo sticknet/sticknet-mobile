@@ -10,6 +10,7 @@ import {
     TextInput,
     TouchableOpacity,
     View,
+    TextInputInstance,
 } from 'react-native';
 import {connect, ConnectedProps} from 'react-redux';
 import KeyIcon from '@sticknet/react-native-vector-icons/AntDesign';
@@ -47,15 +48,13 @@ type ReduxProps = ConnectedProps<typeof connector>;
 type Props = PasswordLoginScreenProps & ReduxProps;
 
 const PasswordLoginScreen = (props: Props) => {
-    const input = useRef<TextInput>(null);
+    const input = useRef<TextInputInstance | null>(null);
     const [password, setPassword] = useState('');
     const [keyboardHeight, setKeyboardHeight] = useState(0);
     const [showPass, setShowPass] = useState(false);
     const authId = props.route.params.authId;
     useEffect(() => {
         if (Platform.OS === 'android') {
-            StatusBar.setTranslucent(true);
-            StatusBar.setBackgroundColor('#fff');
             changeNavigationBarColor('#000000');
         }
         const keyboardDidShowListener = Keyboard.addListener('keyboardDidShow', keyboardDidShow);

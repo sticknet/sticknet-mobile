@@ -1,3 +1,4 @@
+import type {Purchase} from 'react-native-iap';
 import {waitFor} from '@testing-library/react-native';
 import configureStore from '@/src/store';
 import axiosMock from '@/src/actions/test_data/axiosMock';
@@ -32,7 +33,7 @@ describe('IAP actions', () => {
             transactionId: 'transactionId',
             productId: 'productId',
             transactionDate: 123,
-        };
+        } as unknown as Purchase;
         const callback = jest.fn();
 
         const func = iap.verifyReceipt({purchase, callback});

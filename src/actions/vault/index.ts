@@ -10,7 +10,7 @@ import StickProtocol from '@/modules/stick-protocol';
 import NavigationService from '@/src/actions/NavigationService';
 import {requestAppReview} from '@/src/utils';
 import {uploadFiles} from '@/src/actions/utils';
-import {TFile, TGalleryItem, TVaultNote} from '@/src/types';
+import {IApplicationState, TFile, TGalleryItem, TVaultNote} from '@/src/types';
 
 interface TUploadVaultFilesParams {
     folderId: number | string;
@@ -70,7 +70,7 @@ interface FetchFilesParams {
 }
 
 export function fetchFiles(params: FetchFilesParams) {
-    return async function (dispatch: Dispatch) {
+    return async function (dispatch: Dispatch, getState: () => IApplicationState) {
         const {currentUrl, folderId, firstFetch, refresh, callback} = params;
         const targetUrl = currentUrl || `${URL}/api/fetch-files/?limit=20&folder_id=${folderId}`;
         const config = {headers: {Authorization: globalData.token}};
@@ -78,7 +78,7 @@ export function fetchFiles(params: FetchFilesParams) {
         dispatch({type: vault.FETCH_FILES, payload: {files: response.data.results, firstFetch}});
         dispatch({
             type: vault.FETCH_FILES_TREE,
-            payload: {folderId, files: response.data.results, refresh},
+            payload: {folderId, files: response.data.results, refresh, keepUriKeys: Object.keys(getState().upload)},
         });
         dispatch({type: fetched.FETCHED_FOLDER, payload: folderId});
         dispatch({type: url.NEXT_FILES_URL, payload: {url: response.data.next, folderId}});

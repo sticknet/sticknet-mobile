@@ -158,7 +158,6 @@ class NewChatScreen extends Component<Props, NewChatScreenState> {
         }
         return (
             <FlashList
-                estimatedItemSize={groups.length + connections.length + 2}
                 data={array}
                 renderItem={this.renderItem}
                 ItemSeparatorComponent={this.separator}

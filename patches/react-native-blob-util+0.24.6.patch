@@ -1,0 +1,28 @@
+diff --git a/node_modules/react-native-blob-util/android/build.gradle b/node_modules/react-native-blob-util/android/build.gradle
+index 4e64dcd..0172348 100644
+--- a/node_modules/react-native-blob-util/android/build.gradle
++++ b/node_modules/react-native-blob-util/android/build.gradle
+@@ -63,7 +63,7 @@ android {
+     buildTypes {
+         release {
+             minifyEnabled false
+-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
++            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+         }
+     }
+     compileOptions {
+diff --git a/node_modules/react-native-blob-util/ios/ReactNativeBlobUtil/ReactNativeBlobUtil.h b/node_modules/react-native-blob-util/ios/ReactNativeBlobUtil/ReactNativeBlobUtil.h
+index 410e715..333b7fe 100644
+--- a/node_modules/react-native-blob-util/ios/ReactNativeBlobUtil/ReactNativeBlobUtil.h
++++ b/node_modules/react-native-blob-util/ios/ReactNativeBlobUtil/ReactNativeBlobUtil.h
+@@ -22,8 +22,8 @@
+ #import "RCTBridgeModule.h"
+ #import "RCTLog.h"
+ #import "RCTRootView.h"
+-#import "RCTBridge.h"
+-#import "RCTEventEmitter.h"
++#import <React/RCTBridge.h>
++#import <React/RCTEventEmitter.h>
+ #endif
+ 
+ #import <UIKit/UIKit.h>

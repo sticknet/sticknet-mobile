@@ -24,9 +24,6 @@ const SettingsScreen = (props: SettingsScreenProps) => {
         const navListener = props.navigation.addListener('focus', () => {
             setTimeout(() => props.navigation.setParams({tabBarVisible: true}), 278);
             StatusBar.setBarStyle('dark-content', true);
-            if (Platform.OS === 'android') {
-                StatusBar.setBackgroundColor('#fff', true);
-            }
         });
         return () => {
             navListener();

@@ -149,8 +149,7 @@ class CameraRollPicker extends Component<Props, State> {
     doFetch = async () => {
         const params = {
             first: 21,
-            // assetType: 'All' as AssetType,
-            assetType: Platform.OS === 'ios' ? 'All' : 'Photos' as AssetType,
+            assetType: 'All' as AssetType,
             groupTypes: this.props.album.recents ? ('All' as GroupTypes) : ('Album' as GroupTypes),
             groupName: this.props.album.title !== 'Recents' ? this.props.album.title : undefined,
             include: ['playableDuration', 'filename', 'imageSize', 'fileExtension', 'fileSize'] as Include[],

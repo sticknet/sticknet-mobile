@@ -4,8 +4,7 @@ import {
     Keyboard,
     Platform,
     KeyboardEvent,
-    TextInputSubmitEditingEventData,
-    NativeSyntheticEvent,
+    TextInputSubmitEditingEvent,
 } from 'react-native';
 import React, {useState, useEffect} from 'react';
 import {connect} from 'react-redux';
@@ -54,7 +53,7 @@ export const AddConnectionsScreen = (props: AddConnectionsScreenProps) => {
         props.clearUsersSearch();
     };
 
-    const onSubmit = (e: NativeSyntheticEvent<TextInputSubmitEditingEventData>) =>
+    const onSubmit = (e: TextInputSubmitEditingEvent) =>
         props.searchUsers({currentUrl: `${URL}/api/search/?q=${e.nativeEvent.text}&limit=15`});
 
     return (

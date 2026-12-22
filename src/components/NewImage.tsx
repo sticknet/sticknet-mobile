@@ -34,7 +34,8 @@ const NewImage: React.FC<NewImageProps> = (props) => {
 
     if (props.isDownloading && !props.uri) {
         const {style} = props;
-        const width = style[0] && style[0].height ? (style[0].height > w('50%') ? '50%' : style[0].height) : '50%';
+        const height = style[0] && style[0].height;
+        const width = height ? (typeof height === 'number' && height > w('50%') ? '50%' : height) : '50%';
         return (
             <View style={[props.style, s.lock, props.round ? {borderRadius: w('50%')} : null]}>
                 <LottieView source={securityAnimation} autoPlay loop style={{width}} />

@@ -3,9 +3,10 @@ const config = {
     verbose: true,
     testPathIgnorePatterns: ['node_modules'],
     transformIgnorePatterns: [
-        'node_modules/(?!(jest-)?@?react-native|@react-native-community|@react-navigation|@react-native-firebase)',
+        // jest-expo default pattern plus the Firebase packages this project uses
+        "node_modules/(?!((jest-)?react-native|@react-native(-community)?|@react-native-firebase)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@sentry/react-native|native-base|react-native-svg)",
     ],
-    preset: 'react-native',
+    preset: 'jest-expo',
     moduleNameMapper: {
         '.+\\.(css|styl|less|sass|scss)$': 'identity-obj-proxy',
         '.+\\.(jpg|jpeg|png|gif|eot|otf|webp|svg|ttf|woff|woff2|mp4|webm|wav|mp3|m4a|aac|oga)$':
@@ -15,7 +16,6 @@ const config = {
         // '^.+\\.js$': '<rootDir>/node_modules/react-native/jest/preprocessor.js',
         '\\.[jt]sx?$': 'babel-jest',
     },
-    testEnvironment: 'node',
     setupFilesAfterEnv: [
         '@testing-library/jest-native/extend-expect',
         './jest_setup/jest.setup.js',

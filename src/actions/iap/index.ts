@@ -43,9 +43,12 @@ export function fetchSubscriptions() {
                 );
             } else {
                 const androidSub = sub as ProductSubscriptionAndroid;
-                offerToken = androidSub.subscriptionOfferDetailsAndroid?.[0]?.offerToken || null;
-                hasFreeTrial = !!androidSub.subscriptionOfferDetailsAndroid?.[0]?.offerId;
-                const list = androidSub.subscriptionOfferDetailsAndroid?.[0]?.pricingPhases.pricingPhaseList;
+                // react-native-iap 16: offers are the cross-platform `subscriptionOffers` list
+                const offer = androidSub.subscriptionOffers?.[0];
+                offerToken = offer?.offerTokenAndroid || null;
+                const list = offer?.pricingPhasesAndroid?.pricingPhaseList;
+                hasFreeTrial =
+                    offer?.paymentMode === 'free-trial' || !!list?.some((phase) => phase.priceAmountMicros === '0');
                 price = list ? list[list.length - 1].formattedPrice : '';
             }
 
