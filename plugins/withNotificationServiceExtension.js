@@ -122,7 +122,7 @@ const withExtensionPodfile = (config) =>
     });
 
 // 3. Xcode project: the app-extension target, embedded in and depended on by the app target.
-function applyToXcodeProject(proj, {bundleIdentifier, teamId, deploymentTarget}) {
+function applyToXcodeProject(proj, {bundleIdentifier, teamId, deploymentTarget, supportsTablet = false}) {
     const nativeTargets = proj.pbxNativeTargetSection();
     const exists = Object.values(nativeTargets).some((t) => t && (t.name === NAME || t.name === `"${NAME}"`));
     if (exists) return proj;
@@ -165,7 +165,7 @@ function applyToXcodeProject(proj, {bundleIdentifier, teamId, deploymentTarget})
             PRODUCT_NAME: '"$(TARGET_NAME)"',
             SWIFT_VERSION: '5.0',
             SWIFT_EMIT_LOC_STRINGS: 'YES',
-            TARGETED_DEVICE_FAMILY: '"1,2"',
+            TARGETED_DEVICE_FAMILY: supportsTablet ? '"1,2"' : '1', // follow the app
             MARKETING_VERSION: settings.MARKETING_VERSION || '1.0',
             CURRENT_PROJECT_VERSION: settings.CURRENT_PROJECT_VERSION || '1',
         });
@@ -190,6 +190,7 @@ const withExtensionTarget = (config) =>
             bundleIdentifier: config.ios.bundleIdentifier,
             teamId: config.ios.appleTeamId,
             deploymentTarget: readDeploymentTarget(config),
+            supportsTablet: !!config.ios?.supportsTablet,
         });
         return config;
     });

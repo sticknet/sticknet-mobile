@@ -23,6 +23,14 @@ For _fastlane_ installation instructions, see [Installing _fastlane_](https://do
 
 
 
+### ios submit
+
+```sh
+[bundle exec] fastlane ios submit
+```
+
+Submit the already-uploaded build (CFBundleVersion from ios/Sticknet/Info.plist) for App Review
+
 ### ios adhoc
 
 ```sh
