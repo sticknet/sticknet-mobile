@@ -44,5 +44,5 @@ android {
 
 dependencies {
   implementation 'com.github.sticknet:stick-protocol:1.2.8'
-  implementation 'com.lambdapioneer.argon2kt:argon2kt:1.4.0'
+  implementation 'com.lambdapioneer.argon2kt:argon2kt:1.6.0'
 }
