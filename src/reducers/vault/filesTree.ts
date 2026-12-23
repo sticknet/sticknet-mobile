@@ -20,6 +20,8 @@ export interface IFetchFilesTreeAction extends Action {
         folderId: string;
         isCameraUploads: boolean;
         refresh: boolean;
+        /** uriKeys of uploads still in progress; a refresh must not drop them (the server does not know them yet). */
+        keepUriKeys?: string[];
     };
 }
 
@@ -52,7 +54,11 @@ export default function (state: IFilesTreeState = initialState, action: IFilesAc
             }
             const fileState = state[folderId] || [];
             if (fetchFilesPayload.refresh) {
-                return {...state, [folderId]: keys};
+                // Uploads started elsewhere (e.g. from Home) exist only locally until they finish: keep them on top.
+                const inFlight = (fetchFilesPayload.keepUriKeys || []).filter(
+                    (key) => fileState.includes(key) && !keys.includes(key),
+                );
+                return {...state, [folderId]: [...inFlight, ...keys]};
             }
             if (folderId === 'mostRecent') {
                 return {

@@ -213,7 +213,7 @@ const StickProtocolModule = {
 
     // Event methods
     addListener: nativeModule.addListener?.bind(nativeModule),
-    removeListeners: nativeModule.removeListeners?.bind(nativeModule),
+    removeAllListeners: nativeModule.removeAllListeners?.bind(nativeModule),
 };
 
 export default StickProtocolModule;

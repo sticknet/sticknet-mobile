@@ -168,7 +168,6 @@ class ConnectionsScreen extends Component<ConnectionsScreenProps, ConnectionsScr
         return (
             <View style={{flex: 1}}>
                 <FlashList
-                    estimatedItemSize={connectionsArr.length}
                     data={this.state.input === '' ? connectionsArr : this.state.filteredItems}
                     ItemSeparatorComponent={this.itemSeparator}
                     renderItem={this.renderUser}

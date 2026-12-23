@@ -65,7 +65,9 @@ const siweConfig = createSIWEConfig({
         // More info in https://github.com/ChainAgnostic/CAIPs/blob/main/CAIPs/caip-222.method
         log('siwe: getMessageParams');
         const siweMessage: SIWEMessageArgs = {
-            domain: 'sticknet.org',
+            // Must equal the host of metadata.url in AppKitProvider: wallets (Trust on Android, at least) reject
+            // the sign-in with "request is for a different website" when the SIWE domain and the dapp URL differ.
+            domain: 'www.sticknet.org',
             uri: 'https://www.sticknet.org',
             chains: [1],
             statement: 'Please sign with your account',

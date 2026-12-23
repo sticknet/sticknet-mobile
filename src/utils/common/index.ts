@@ -250,38 +250,43 @@ export const dispatchAlbums = async (props: any) => {
     const main: TAlbumItem[] = [{sectionTitle: 'main'}];
     const myAlbums: TAlbumItem[] = [{sectionTitle: 'My Albums'}];
     const mediaTypes: TAlbumItem[] = [{sectionTitle: 'Media Types'}];
-    let coversDone = 0;
-    albums.forEach(async (album) => {
-        const params = album.recents
-            ? {first: 1, groupTypes: 'All' as GroupTypes}
-            : {
-                  groupTypes: 'Album' as GroupTypes,
-                  first: 1,
-                  groupName: album.title,
-              };
-        let data;
-        if (album.smart) {
-            data = await CommonNative.getSmartPhotos(params);
-        } else {
-            data = await CameraRoll.getPhotos(params);
-        }
-        if (data.edges.length > 0) {
-            const updateAlbum = {...album, uri: data.edges[0].node.image.uri};
-            if (album.recents) main.push(updateAlbum);
-            else if (!album.smart || album.title === 'Favorites') {
-                if (Platform.OS === 'ios' && album.title === 'Favorites') myAlbums.unshift(updateAlbum);
-                else myAlbums.push(updateAlbum);
-            } else {
-                mediaTypes.push(updateAlbum);
+    // Every album's cover is fetched concurrently; the gallery spinner stays up until this finishes,
+    // so a failing album must be skipped rather than left to stall the whole screen.
+    await Promise.all(
+        albums.map(async (album) => {
+            const params = album.recents
+                ? {first: 1, groupTypes: 'All' as GroupTypes}
+                : {
+                      groupTypes: 'Album' as GroupTypes,
+                      first: 1,
+                      groupName: album.title,
+                  };
+            let data;
+            try {
+                if (album.smart) {
+                    data = await CommonNative.getSmartPhotos(params);
+                } else {
+                    data = await CameraRoll.getPhotos(params);
+                }
+            } catch (e) {
+                console.warn(`dispatchAlbums: could not load cover for album "${album.title}"`, e);
+                return;
             }
-        }
-        coversDone += 1;
-        if (coversDone === albums.length) {
-            let data = main.concat(myAlbums);
-            if (Platform.OS === 'ios') data = data.concat(mediaTypes);
-            props.dispatchCameraAlbums(data);
-        }
-    });
+            if (data?.edges?.length > 0) {
+                const updateAlbum = {...album, uri: data.edges[0].node.image.uri};
+                if (album.recents) main.push(updateAlbum);
+                else if (!album.smart || album.title === 'Favorites') {
+                    if (Platform.OS === 'ios' && album.title === 'Favorites') myAlbums.unshift(updateAlbum);
+                    else myAlbums.push(updateAlbum);
+                } else {
+                    mediaTypes.push(updateAlbum);
+                }
+            }
+        }),
+    );
+    let data = main.concat(myAlbums);
+    if (Platform.OS === 'ios') data = data.concat(mediaTypes);
+    props.dispatchCameraAlbums(data);
 };
 
 export const getUniqueDeviceId = async () => {

@@ -1,5 +1,5 @@
 import React, {useState, useRef, useEffect} from 'react';
-import {ScrollView, View, TextInput, KeyboardAvoidingView, StyleSheet, Platform, Pressable} from 'react-native';
+import {ScrollView, View, TextInput, KeyboardAvoidingView, StyleSheet, Platform, Pressable, TextInputInstance} from 'react-native';
 import {connect} from 'react-redux';
 import {useHeaderHeight} from '@react-navigation/elements';
 import {RouteProp, useNavigation, useRoute} from '@react-navigation/native';
@@ -16,7 +16,7 @@ const CreateNoteScreen: React.FC<IVaultActions> = (props) => {
     const navigation = useNavigation<NavigationProp<VaultStackParamList>>();
     const height = useHeaderHeight();
     const route = useRoute<RouteProp<VaultStackParamList, 'CreateNote'>>();
-    const ref = useRef<TextInput | null>(null);
+    const ref = useRef<TextInputInstance | null>(null);
     const [currentNote, setCurrentNote] = useState(route.params?.note);
     const [editing, setEditing] = useState(!currentNote?.id);
     const [text, setText] = useState(currentNote?.text || '');
@@ -125,6 +125,7 @@ const s = StyleSheet.create({
         flex: 1,
     },
     input: {
+        color: colors.black,
         fontSize: 20,
         padding: 0,
         margin: 0,

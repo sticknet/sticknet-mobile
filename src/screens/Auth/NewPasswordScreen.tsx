@@ -12,6 +12,7 @@ import {
     TouchableOpacity,
     TouchableWithoutFeedback,
     View,
+    TextInputInstance,
 } from 'react-native';
 import {connect, ConnectedProps} from 'react-redux';
 import CheckIcon from '@sticknet/react-native-vector-icons/Feather';
@@ -51,8 +52,6 @@ type Props = NewPasswordScreenProps & ReduxProps;
 const NewPasswordScreen = (props: Props) => {
     useEffect(() => {
         if (Platform.OS === 'android') {
-            StatusBar.setTranslucent(true);
-            StatusBar.setBackgroundColor('#fff');
             changeNavigationBarColor('#000000');
         }
         globalData.initialRoute = props.route.name;
@@ -70,7 +69,7 @@ const NewPasswordScreen = (props: Props) => {
     const [showPass, setShowPass] = useState(false);
     const [modalVisible, setModalVisible] = useState(true);
     const [headerTranslation] = useState(new Animated.Value(0));
-    const input = useRef<TextInput>(null);
+    const input = useRef<TextInputInstance | null>(null);
     const {walletProvider} = useAppKitProvider();
 
     const finish = async (password: string) => {

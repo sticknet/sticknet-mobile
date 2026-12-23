@@ -37,7 +37,6 @@ const SentConnectionRequestsScreen: React.FC<SentConnectionRequestsScreenProps> 
 
     return (
         <FlashList
-            estimatedItemSize={props.users.length}
             data={props.users}
             renderItem={renderItem}
             contentContainerStyle={{paddingVertical: 24, paddingHorizontal: 12}}

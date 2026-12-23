@@ -17,6 +17,7 @@ import {colors} from '@/src/foundations';
 import CreateGroup from './CreateGroup';
 import CommonGroup from './CommonGroup';
 import type {ChatStackParamList} from './types';
+import {HeaderItemOptions} from './options';
 
 const Stack = createNativeStackNavigator<ChatStackParamList>();
 
@@ -129,7 +130,7 @@ const ChatsGroup: FC = () => (
 );
 
 const ChatsStack: FC = () => (
-    <Stack.Navigator initialRouteName="Chats">
+    <Stack.Navigator initialRouteName="Chats" screenOptions={HeaderItemOptions}>
         {ChatsGroup({})}
         {CreateGroup({})}
         {CommonGroup({})}

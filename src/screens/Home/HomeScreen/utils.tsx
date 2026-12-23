@@ -1,4 +1,8 @@
-import {Alert, AppState, Platform, StatusBar} from 'react-native';
+import {Alert, AppState, Image, Platform, StatusBar} from 'react-native';
+import ShareReceiver from '@/modules/share-receiver';
+import CommonNative from '@/modules/common-native';
+import {createPreview} from '@/src/actions/utils/uploading';
+import {photosPermission} from '@/src/utils/permissions';
 import {checkNotifications} from 'react-native-permissions';
 import NetInfo, {NetInfoState} from '@react-native-community/netinfo';
 import {firebase} from '@react-native-firebase/database';
@@ -71,7 +75,6 @@ const commonInitializations = async (
     if (Platform.OS === 'android') {
         setTimeout(() => {
             StatusBar.setBarStyle('dark-content');
-            StatusBar.setBackgroundColor('#fff');
         }, 1000);
     }
     AppState.addEventListener('change', async (state) => {
@@ -83,7 +86,7 @@ const commonInitializations = async (
             commonInitProps.notificationListener.onNotif(bgNotif.data);
             bgNotif.data = null;
         }
-        // if (state === 'active') checkShareExtension(props);
+        if (state === 'active') checkShareExtension(props);
     });
     NetInfo.addEventListener((state) => handleConnectivityChange(state, props));
     if (!props.initComplete && props.secondPreKeysSet) {
@@ -144,53 +147,71 @@ const handleConnectivityChange = (state: NetInfoState, props: ICommonInitializat
     } else setTimeout(() => props.refreshDone(), 5000);
 };
 
-// const checkShareExtension = async (props: ICommonInitializationsProps) => {
-//     let response = await CommonNative.readNativeDB('ShareExtension');
-//     if (response) {
-//         response = JSON.parse(response);
-//         const {assets, context} = response;
-//         if (assets.length === 0) {
-//             photosPermission();
-//             CommonNative.removeItemNativeDB('ShareExtension');
-//             return;
-//         }
-//
-//         // When sharing photos/videos from shareExtension with context chat
-//         let isPreviewable = true;
-//         if (context === 'chat')
-//             await Promise.all(
-//                 assets.map(async (asset: any) => {
-//                     const hasPreview = asset.type?.startsWith('image') || asset.type?.startsWith('video');
-//                     if (!hasPreview) isPreviewable = false;
-//                     if (hasPreview && !asset.width) {
-//                         if (asset.type?.startsWith('video') && Platform.OS === 'android') {
-//                             const uriKey = await CommonNative.generateUUID();
-//                             await createPreview(asset, uriKey, false);
-//                         }
-//                         const payloadUri =
-//                             Platform.OS === 'android' && asset.type?.startsWith('video') ? asset.previewUri : asset.uri;
-//                         await Image.getSize(payloadUri, (w, h) => {
-//                             asset.width = w;
-//                             asset.height = h;
-//                         });
-//                     }
-//                 }),
-//             );
-//
-//         if (context === 'vault') {
-//             globalData.targetTab = 'Files';
-//             props.navigation.navigate('VaultTab', {screen: 'Vault'});
-//             props.uploadVaultFiles({assets, isBasic: props.isBasic, folderId: 'home'});
-//         } else if (context === 'chat') {
-//             props.navigation.navigate('ChatsTab', {
-//                 screen: 'SelectTargets',
-//                 params: {isPreviewable, fromOutsideChat: true},
-//             });
-//             props.selectPhotos({photos: assets});
-//         }
-//         CommonNative.removeItemNativeDB('ShareExtension');
-//     }
-// };
+/**
+ * The share targets (iOS ShareExtension, Android ShareToChat/ShareToVault activities) store the items the user
+ * picked in another app and then open the app. Pick them up here, route to the vault upload or the chat target
+ * picker, and clear the entry.
+ */
+const checkShareExtension = async (props: ICommonInitializationsProps) => {
+    const raw = await ShareReceiver.readSharedItems();
+    if (!raw) return;
+    await ShareReceiver.clearSharedItems();
+    let response: {assets: any[]; context: string};
+    try {
+        response = JSON.parse(raw);
+    } catch (e) {
+        return;
+    }
+    const {assets, context} = response;
+    if (!assets || assets.length === 0) {
+        photosPermission();
+        return;
+    }
+    let isPreviewable = true;
+    if (context === 'chat') {
+        await Promise.all(
+            assets.map(async (asset: any) => {
+                const hasPreview = asset.type?.startsWith('image') || asset.type?.startsWith('video');
+                if (!hasPreview) isPreviewable = false;
+                if (hasPreview && !asset.width) {
+                    // Android cannot measure a video from its URI: make the preview frame first and measure that.
+                    if (Platform.OS === 'android' && asset.type?.startsWith('video')) {
+                        try {
+                            await createPreview(asset, await CommonNative.generateUUID(), false);
+                        } catch (e) {
+                            console.warn('checkShareExtension: no preview for shared video', e);
+                        }
+                    }
+                    const measureUri =
+                        Platform.OS === 'android' && asset.type?.startsWith('video') ? asset.previewUri : asset.uri;
+                    if (!measureUri) return;
+                    await new Promise<void>((resolve) =>
+                        Image.getSize(
+                            measureUri,
+                            (w, h) => {
+                                asset.width = w;
+                                asset.height = h;
+                                resolve();
+                            },
+                            () => resolve(),
+                        ),
+                    );
+                }
+            }),
+        );
+    }
+    if (context === 'vault') {
+        globalData.targetTab = 'Files';
+        props.navigation.navigate('VaultTab', {screen: 'Vault'});
+        props.uploadVaultFiles({assets, isBasic: props.isBasic, folderId: 'home'});
+    } else if (context === 'chat') {
+        props.navigation.navigate('ChatsTab', {
+            screen: 'SelectTargets',
+            params: {isPreviewable, fromOutsideChat: true},
+        });
+        props.selectPhotos({photos: assets});
+    }
+};
 
 const initializations = async (props: ICommonInitializationsProps) => {
     if (!props.isConnected) {
@@ -206,7 +227,7 @@ const initializations = async (props: ICommonInitializationsProps) => {
     // @ts-ignore
     commonInitProps.notificationListener = new NotificationListener(props);
     commonInitProps.notificationListener.startListeners();
-    // checkShareExtension(props);
+    checkShareExtension(props);
     props.fetchConnections();
     props.fetchHomeItems();
     checkForInitialUrl(props);

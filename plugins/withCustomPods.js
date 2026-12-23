@@ -26,7 +26,7 @@ module.exports = (config) => {
         cur = bc.build_settings['IPHONEOS_DEPLOYMENT_TARGET']
         if cur.nil? || Gem::Version.new(cur.to_s) < Gem::Version.new(min_ios)
           bc.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = min_ios
-        endreb
+        end
       end
     end
 
@@ -38,6 +38,22 @@ module.exports = (config) => {
       patched = src.gsub(/^#import <netinet6\\/in6\\.h>\\n/, '')
       File.chmod(0644, yap_reach)
       File.write(yap_reach, patched) if patched != src
+    end
+
+    # App Store Connect rejects binaries that contain bitcode (errors 90482/90668). Some vendored frameworks
+    # (StickySignalProtocolC, GRKOpenSSLFramework's openssl) still ship with it, so strip it from the pod
+    # sources here; the app's "Strip Code" build phase runs too early to catch frameworks CocoaPods embeds.
+    bitcode_strip = \`xcrun -f bitcode_strip 2>/dev/null\`.strip
+    unless bitcode_strip.empty?
+      Dir.glob(File.join(installer.sandbox.root, '**', '*.framework')).each do |fw|
+        next if fw.include?('.xcframework/') # static xcframeworks (FirebaseAnalytics) are linked, not embedded
+        bin = File.join(fw, File.basename(fw, '.framework'))
+        next unless File.file?(bin)
+        next unless \`otool -l "#{bin}" 2>/dev/null\`.include?('__LLVM')
+        Pod::UI.puts "Stripping bitcode from #{File.basename(fw)}"
+        File.chmod(0755, bin)
+        system(bitcode_strip, bin, '-r', '-o', bin)
+      end
     end
 `;
         if (!config.modResults.contents.includes("IPHONEOS_DEPLOYMENT_TARGET")) {

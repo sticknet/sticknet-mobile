@@ -62,6 +62,7 @@ const s = StyleSheet.create({
         marginTop: 8,
     },
     input: {
+        color: colors.black,
         height: 44,
         alignSelf: 'center',
         fontSize: 16,

@@ -1,0 +1,13 @@
+diff --git a/node_modules/react-native-rate/ios/RNRate.m b/node_modules/react-native-rate/ios/RNRate.m
+index d1e6cb4..cd57cb9 100644
+--- a/node_modules/react-native-rate/ios/RNRate.m
++++ b/node_modules/react-native-rate/ios/RNRate.m
+@@ -1,6 +1,6 @@
+ #import "RNRate.h"
+-#import "RCTBridgeModule.h"
+-#import "React/RCTConvert.h"
++#import <React/RCTBridgeModule.h>
++#import <React/RCTConvert.h>
+ 
+ @implementation RNRate
+ RCT_EXPORT_MODULE();

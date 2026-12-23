@@ -16,6 +16,7 @@ import {connect, ConnectedProps} from 'react-redux';
 import {widthPercentageToDP as w} from 'react-native-responsive-screen';
 import Collapsible from 'react-native-collapsible';
 import type {NavigationProp, RouteProp} from '@react-navigation/native';
+import {StackActions} from '@react-navigation/native';
 import Video from 'react-native-video';
 import {CreatingCaption, SettingsItem, Icon, Input} from '@/src/components';
 import {create, app, stickRoom} from '@/src/actions/index';
@@ -113,10 +114,14 @@ class ShareScreen extends Component<Props, ShareScreenState> {
                             params: {roomId: target.roomId, isGroup, id: target.id},
                         });
                     } else
-                        this.props.navigation.navigate('StickRoomTab', {
-                            screen: 'Messages',
-                            params: {roomId: target.roomId, isGroup, id: target.id},
-                        });
+                        // The chat is already below the select/caption screens. In React Navigation 7, `navigate`
+                        // would push a second copy on top of them; `popTo` returns to the existing one and drops the rest.
+                        this.props.navigation.dispatch(
+                            StackActions.popTo('StickRoomTab', {
+                                screen: 'Messages',
+                                params: {roomId: target.roomId, isGroup, id: target.id},
+                            }),
+                        );
                 } else {
                     Alert.alert('You are recording!', 'Please finish recording first.');
                 }
@@ -136,7 +141,9 @@ class ShareScreen extends Component<Props, ShareScreenState> {
         if (item.item.type.startsWith('image') || item.item.type.startsWith('video')) {
             const image = item.item;
             const isVideo = (image as TFile).type.includes('video');
-            const isFocused = this.props.currentFocused === image.createdAt.toString();
+            // focusedVideo holds the item's createdAt as a number; compare as strings so Android, which only
+            // mounts the player for the focused item, actually gets one.
+            const isFocused = String(this.props.currentFocused) === String(image.createdAt);
             const ImageComponent = (isVideo && Platform.OS === 'ios') || (isVideo && isFocused) ? Video : Image;
             const inline = StyleSheet.create({
                 imageStyle: {

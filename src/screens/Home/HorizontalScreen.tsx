@@ -67,7 +67,6 @@ class HorizontalScreen extends Component<HorizontalScreenProps, HorizontalScreen
         if (Platform.OS === 'android') {
             setTimeout(() => {
                 StatusBar.setBarStyle('light-content');
-                StatusBar.setBackgroundColor('#000');
             }, 100);
         }
         this.setState({imagesIds: this.imagesPool, index: this.props.route.params.index});
@@ -85,7 +84,6 @@ class HorizontalScreen extends Component<HorizontalScreenProps, HorizontalScreen
             StatusBar.setHidden(false, 'slide');
         } else {
             StatusBar.setBarStyle('dark-content');
-            StatusBar.setBackgroundColor('#fff');
         }
     }
 

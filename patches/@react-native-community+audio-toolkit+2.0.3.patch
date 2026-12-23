@@ -1,0 +1,76 @@
+diff --git a/node_modules/@react-native-community/audio-toolkit/android/build.gradle b/node_modules/@react-native-community/audio-toolkit/android/build.gradle
+index af922d7..0ea7b4a 100644
+--- a/node_modules/@react-native-community/audio-toolkit/android/build.gradle
++++ b/node_modules/@react-native-community/audio-toolkit/android/build.gradle
+@@ -1,7 +1,7 @@
+ buildscript {
+     repositories {
+         google()
+-        jcenter()
++        mavenCentral()
+     }
+ 
+     dependencies {
+@@ -30,7 +30,7 @@ android {
+ 
+ repositories {
+     google()
+-    jcenter()
++    mavenCentral()
+     mavenCentral()
+ }
+ 
+diff --git a/node_modules/@react-native-community/audio-toolkit/android/src/main/java/com/reactnativecommunity/rctaudiotoolkit/AudioPlayerModule.java b/node_modules/@react-native-community/audio-toolkit/android/src/main/java/com/reactnativecommunity/rctaudiotoolkit/AudioPlayerModule.java
+index f9bc7b5..737b9ee 100644
+--- a/node_modules/@react-native-community/audio-toolkit/android/src/main/java/com/reactnativecommunity/rctaudiotoolkit/AudioPlayerModule.java
++++ b/node_modules/@react-native-community/audio-toolkit/android/src/main/java/com/reactnativecommunity/rctaudiotoolkit/AudioPlayerModule.java
+@@ -99,7 +99,7 @@ public class AudioPlayerModule extends ReactContextBaseJavaModule implements Med
+ 
+     @Override
+     public String getName() {
+-        return "RCTAudioPlayer";
++        return "AudioPlayer";
+     }
+ 
+     private void emitEvent(Integer playerId, String event, WritableMap data) {
+diff --git a/node_modules/@react-native-community/audio-toolkit/android/src/main/java/com/reactnativecommunity/rctaudiotoolkit/AudioRecorderModule.java b/node_modules/@react-native-community/audio-toolkit/android/src/main/java/com/reactnativecommunity/rctaudiotoolkit/AudioRecorderModule.java
+index 657e8d4..983636a 100644
+--- a/node_modules/@react-native-community/audio-toolkit/android/src/main/java/com/reactnativecommunity/rctaudiotoolkit/AudioRecorderModule.java
++++ b/node_modules/@react-native-community/audio-toolkit/android/src/main/java/com/reactnativecommunity/rctaudiotoolkit/AudioRecorderModule.java
+@@ -45,7 +45,7 @@ public class AudioRecorderModule extends ReactContextBaseJavaModule implements
+ 
+     @Override
+     public String getName() {
+-        return "RCTAudioRecorder";
++        return "AudioRecorder";
+     }
+ 
+     private void emitEvent(Integer recorderId, String event, WritableMap data) {
+diff --git a/node_modules/@react-native-community/audio-toolkit/ios/ReactNativeAudioToolkit/ReactNativeAudioToolkit/AudioPlayer.m b/node_modules/@react-native-community/audio-toolkit/ios/ReactNativeAudioToolkit/ReactNativeAudioToolkit/AudioPlayer.m
+index ec74835..2aadc36 100644
+--- a/node_modules/@react-native-community/audio-toolkit/ios/ReactNativeAudioToolkit/ReactNativeAudioToolkit/AudioPlayer.m
++++ b/node_modules/@react-native-community/audio-toolkit/ios/ReactNativeAudioToolkit/ReactNativeAudioToolkit/AudioPlayer.m
+@@ -10,8 +10,8 @@
+ 
+ #import "AudioPlayer.h"
+ #import "Helpers.h"
+-#import "RCTEventDispatcher.h"
+-#import "RCTUtils.h"
++#import <React/RCTEventDispatcher.h>
++#import <React/RCTUtils.h>
+ #import "ReactPlayer.h"
+ #import "ReactPlayerItem.h"
+ #import <AVFoundation/AVPlayer.h>
+diff --git a/node_modules/@react-native-community/audio-toolkit/ios/ReactNativeAudioToolkit/ReactNativeAudioToolkit/AudioRecorder.m b/node_modules/@react-native-community/audio-toolkit/ios/ReactNativeAudioToolkit/ReactNativeAudioToolkit/AudioRecorder.m
+index 80d71e8..52f22eb 100644
+--- a/node_modules/@react-native-community/audio-toolkit/ios/ReactNativeAudioToolkit/ReactNativeAudioToolkit/AudioRecorder.m
++++ b/node_modules/@react-native-community/audio-toolkit/ios/ReactNativeAudioToolkit/ReactNativeAudioToolkit/AudioRecorder.m
+@@ -9,7 +9,7 @@
+ //  Licensed under the MIT license. For more information, see LICENSE.
+ 
+ #import "AudioRecorder.h"
+-#import "RCTEventDispatcher.h"
++#import <React/RCTEventDispatcher.h>
+ //#import "RCTEventEmitter"
+ #import "Helpers.h"
+ 

@@ -29,9 +29,7 @@ const PrivacyNoticeScreen: FC = () => {
         ConnectionController.disconnect();
         if (Platform.OS === 'android') {
             setTimeout(() => {
-                StatusBar.setTranslucent(true);
                 StatusBar.setBarStyle('dark-content');
-                StatusBar.setBackgroundColor('#ffffff');
             }, 300);
             changeNavigationBarColor('#000000');
         }

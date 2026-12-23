@@ -1,5 +1,5 @@
 import React, {Component, createRef} from 'react';
-import {Text, View, TextInput, StyleSheet, Platform, TextInputProps, ViewStyle} from 'react-native';
+import {Text, View, TextInput, StyleSheet, Platform, TextInputProps, ViewStyle, TextInputInstance} from 'react-native';
 import {widthPercentageToDP as w} from 'react-native-responsive-screen';
 import {colors} from '@/src/foundations';
 
@@ -33,11 +33,11 @@ class Input extends Component<InputProps> {
         onChange: () => {},
     };
 
-    inputRef: React.RefObject<TextInput>;
+    inputRef: React.RefObject<TextInputInstance | null>;
 
     constructor(props: InputProps) {
         super(props);
-        this.inputRef = createRef<TextInput>();
+        this.inputRef = createRef<TextInputInstance>();
     }
 
     componentDidMount() {
@@ -68,6 +68,9 @@ class Input extends Component<InputProps> {
             defaultValue,
             multiline,
             selection,
+            autoCapitalize,
+            autoCorrect,
+            keyboardType,
         } = this.props;
 
         const secondStyle = !multiline
@@ -92,6 +95,7 @@ class Input extends Component<InputProps> {
                     ref={this.inputRef}
                     style={[s.input, secondStyle, {width, color: textColor, backgroundColor, borderColor}, inputStyle]}
                     placeholder={placeholder}
+                    placeholderTextColor="grey"
                     onChangeText={onChangeText}
                     onChange={onChange}
                     secureTextEntry={password}
@@ -101,6 +105,9 @@ class Input extends Component<InputProps> {
                     defaultValue={defaultValue}
                     multiline={multiline}
                     selection={selection}
+                    autoCapitalize={autoCapitalize}
+                    autoCorrect={autoCorrect}
+                    keyboardType={keyboardType}
                     maxLength={maxLength}
                     returnKeyType={returnKeyType}
                     onSubmitEditing={onSubmitEditing}

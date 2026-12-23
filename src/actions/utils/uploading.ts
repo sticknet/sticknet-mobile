@@ -2,7 +2,6 @@ import FileSystem from 'react-native-fs';
 import {Alert, Image, Platform} from 'react-native';
 import BlobUtil from 'react-native-blob-util';
 import ImageResizer from 'react-native-image-resizer';
-// import {RNFFmpeg} from 'react-native-ffmpeg';
 import {globalData, maxBasicFileSize} from '@/src/actions/globalVariables';
 import axios from '@/src/actions/myaxios';
 import {URL} from '@/src/actions/URL';
@@ -85,7 +84,11 @@ export async function uploadFiles(params: UploadFilesParams): Promise<TFile[]> {
         if (!previewOnly)
             dispatch({
                 type: isVault ? cache.CACHE_FILE_VAULT : isChat ? cache.CACHE_FILE_CHAT : cache.CACHE_PICTURE,
-                payload: {uriKey, uri: Platform.OS === 'ios' && context !== 'chatAudio' ? uri : `file://${uri}`},
+                // Gallery items on Android arrive as content:// URIs, which must not get a file:// prefix.
+                payload: {
+                    uriKey,
+                    uri: (Platform.OS === 'ios' && context !== 'chatAudio') || uri.includes('://') ? uri : `file://${uri}`,
+                },
             });
         if (hasPreview)
             dispatch({
@@ -273,12 +276,8 @@ export async function createPreview(asset: any, previewUriKey: string, isChatVid
         asset.previewUri = previewImage.uri;
         asset.previewFileSize = previewImage.size;
     } else if (asset.type.startsWith('video')) {
-        const destPath = `${FileSystem.CachesDirectoryPath}/${previewUriKey}.mp4`;
-        await FileSystem.copyFile(asset.uri, destPath);
-        const thumbName = `${previewUriKey}.jpg`;
-        const thumbPath = `${FileSystem.CachesDirectoryPath}/${thumbName}`;
-        const thumbCommand = `-i "${destPath}" -ss 00:00:01.000 -vframes 1 "${thumbPath}"`;
-        // await RNFFmpeg.execute(thumbCommand);
+        // The frame at 1s, extracted natively (MediaMetadataRetriever); the old react-native-ffmpeg grab is gone.
+        const thumbPath = await CommonNative.getVideoThumbnail(asset.uri, 1000);
         const resizedThumbnail = await ImageResizer.createResizedImage(
             `file://${thumbPath}`,
             dimension,

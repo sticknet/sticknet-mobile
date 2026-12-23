@@ -7,7 +7,7 @@ import AudioIcon from '@sticknet/react-native-vector-icons/MaterialIcons';
 import {Player} from '@react-native-community/audio-toolkit';
 import {widthPercentageToDP as w} from 'react-native-responsive-screen';
 import Slider from '@react-native-community/slider'; // @ts-ignore
-import {createNativeWrapper, State, TapGestureHandler} from 'react-native-gesture-handler';
+import {legacy_createNativeWrapper as createNativeWrapper, State, TapGestureHandler} from 'react-native-gesture-handler';
 import {app, stickRoom} from '@/src/actions';
 import {formatTime} from '@/src/utils';
 import {colors} from '@/src/foundations';
@@ -289,7 +289,10 @@ class AudioPlayer extends Component<Props, State> {
         const {type, image, color, isDownloading, message, testID} = this.props;
         const {ready} = this.state;
         const textColor = type === 'O' ? '#3F76BF' : !image ? '#6060FF' : colors.black;
-        const Component = this.props.wrapped ? WrappedSlider : Slider;
+        // The gesture-handler wrapper keeps the list from stealing the drag on Android. On iOS under Fabric
+        // the slider's root view is a container, not the UISlider, so the wrapper attaches a recognizer that
+        // cancels the slider's own touch tracking; UIKit already lets a UISlider drag inside a list there.
+        const Component = this.props.wrapped && Platform.OS === 'android' ? WrappedSlider : Slider;
         const opacity = Platform.OS === 'ios' ? '0.3' : '1';
         const backgroundColor = type === 'O' ? '#3F76BF' : '#6060FF';
         return (
@@ -325,7 +328,7 @@ class AudioPlayer extends Component<Props, State> {
                         minimumValue={0}
                         maximumValue={this.props.recording.duration}
                         onValueChange={this.onValueChange}
-                        onSlidingComplete={async (data) => {
+                        onSlidingComplete={async (data: number) => {
                             if (ready) {
                                 this.player?.seek(data * 1000);
                                 setTimeout(() => this.setState({sliding: false, progress: data}), 100);
@@ -410,7 +413,7 @@ const s = StyleSheet.create({
 const mapStateToProps = (state: IApplicationState, ownProps: AudioPlayerOwnProps) => {
     const recording = state.chatAudio[ownProps.message.audio!];
     return {
-        uri: state.chatCache[recording.uriKey!]?.uri || null,
+        uri: recording?.uriKey ? state.chatCache[recording.uriKey]?.uri || null : null,
         userId: state.auth.user!.id,
         playingAudio: state.appTemp.playingAudio,
         recording,

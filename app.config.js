@@ -9,16 +9,19 @@ export default ({config}) => ({
     icon: IS_DEBUG ? './assets/images/icon_debug.png' : './assets/images/icon.png',
     scheme: 'sticknet',
     userInterfaceStyle: 'automatic',
-    newArchEnabled: true,
     ios: {
-        buildNumber: '62',
-        supportsTablet: true,
+        buildNumber: '65',
+        // iPhone only, as every pre-Expo release was. iPad support would need 13" iPad screenshots and iPad review.
+        supportsTablet: false,
         bundleIdentifier: IS_DEBUG ? 'com.stiiick.debug' : 'com.stiiick',
         appleTeamId: '88J4C462WP',
         googleServicesFile: IS_DEBUG
             ? './firebase/ios/GoogleService-Info-Debug.plist'
             : './firebase/ios/GoogleService-Info-Release.plist',
         entitlements: {
+            // Required for APNs registration; without it iOS issues no device token, so FCM never gets one either.
+            // Xcode swaps 'development' for 'production' when exporting App Store / ad hoc builds.
+            'aps-environment': 'development',
             'com.apple.security.application-groups': ['group.com.stiiick', 'group.com.stiiick.debug'],
         },
         infoPlist: {
@@ -97,7 +100,10 @@ export default ({config}) => ({
         },
     },
     android: {
-        versionCode: 93,
+        // The UI is hard-coded light; following the system theme on Android made dark-mode defaults leak in
+        // (white text in inputs, dark dialogs). The pre-Expo project used Theme.AppCompat.Light for this reason.
+        userInterfaceStyle: 'light',
+        versionCode: 95,
         adaptiveIcon: {
             foregroundImage: './assets/images/icon.png',
             backgroundColor: '#000000'
@@ -120,7 +126,6 @@ export default ({config}) => ({
             'android.permission.POST_NOTIFICATIONS',
             'android.permission.SCHEDULE_EXACT_ALARM',
         ],
-        edgeToEdgeEnabled: true,
         softwareKeyboardLayoutMode: 'resize',
         predictiveBackGestureEnabled: false,
         package: IS_DEBUG ? 'com.stiiick.debug' : 'com.stiiick',
@@ -138,16 +143,14 @@ export default ({config}) => ({
                 category: ['BROWSABLE', 'DEFAULT'],
             },
         ],
-        queries: {
-            intent: [{action: 'com.google.android.youtube.api.service.START'}],
-            package: ['io.metamask', 'com.wallet.crypto.trustapp', 'io.gnosis.safe', 'me.rainbow', 'org.toshi'],
-        },
     },
     web: {
         output: 'single',
         favicon: './assets/images/favicon.png',
     },
     plugins: [
+        'expo-status-bar',
+        'expo-web-browser',
         './plugins/withCustomPods.js',
         './plugins/withAppDelegate.js',
         './plugins/withAndroidManifest.js',
@@ -156,6 +159,10 @@ export default ({config}) => ({
         './plugins/withCopyFonts.js',
         './plugins/withKeystoreFiles.js',
         './plugins/withStripBitcode.js',
+        './plugins/withGradleProperties.js',
+        './plugins/withNotificationServiceExtension.js',
+        './plugins/withShareExtension.js',
+        './plugins/withXcodeEnvLocal.js',
         // "./plugins/withLocalStickProtocol.js",
         [
             'expo-splash-screen',
@@ -179,9 +186,31 @@ export default ({config}) => ({
                     forceStaticLinking: ['RNFBApp', 'RNFBAuth', 'RNFBCrashlytics', 'RNFBMessaging'],
                 },
                 android: {
-                    gradleProperties: {
-                        'org.gradle.jvmargs': '-Xmx6144m -XX:MaxMetaspaceSize=2048m -Dfile.encoding=UTF-8',
-                    },
+                    // The pre-Expo project never minified. Turning R8 on broke stick-protocol, SQLCipher and Glide on the
+                    // login path alone, so it stays off. The rules below are kept so it can be re-enabled deliberately.
+                    enableMinifyInReleaseBuilds: false,
+                    // stick-protocol AAR: it references annotation classes it does not ship (R8 missing-class error), and it
+                    // seals keys/passwords with Jackson via reflection on field names, so R8 renaming breaks login/registration.
+                    extraProguardRules: [
+                        '-dontwarn com.stiiick.stickprotocol.keychain.Keychain$AccessControl',
+                        '-dontwarn com.stiiick.stickprotocol.keychain.Keychain$Rules',
+                        '-keep class com.stiiick.stickprotocol.** { *; }',
+                        '-keep class com.fasterxml.jackson.** { *; }',
+                        '-dontwarn com.fasterxml.jackson.**',
+                        '-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod',
+                        // Its native deps (SQLCipher, org.signal argon2, argon2kt) look up Java classes and fields by name from
+                        // JNI_OnLoad and also ship no consumer rules: a renamed field aborts the process on first DB open.
+                        '-keep class net.sqlcipher.** { *; }',
+                        '-keep class org.signal.argon2.** { *; }',
+                        '-keep class com.lambdapioneer.argon2kt.** { *; }',
+                        '-keep class org.whispersystems.** { *; }',
+                        '-keep class * extends com.google.protobuf.GeneratedMessageLite { *; }',
+                        // react-native-fast-image: Glide instantiates its OkHttp module by reflection from the manifest.
+                        '-keep public class com.dylanvann.fastimage.** { *; }',
+                        '-keep public class * implements com.bumptech.glide.module.GlideModule',
+                        '-keep public class * extends com.bumptech.glide.module.AppGlideModule',
+                        '-keep public enum com.bumptech.glide.load.ImageHeaderParser$** { **[] $VALUES; public *; }',
+                    ].join('\n'),
                 },
             },
         ],

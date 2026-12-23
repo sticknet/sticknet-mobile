@@ -9,33 +9,8 @@ platform :ios do
   lane :release do
 #     increment_build_number
 #     increment_version_number(bump_type: "minor") # needs plugin
-
-     match(
-        app_identifier: ["com.stiiick"],
-        type: "appstore",
-        output_path: "./profiles"
-#       readonly: is_ci
-    )
-    disable_automatic_code_signing(path: "./ios/Sticknet.xcodeproj")
-          update_project_provisioning(
-          xcodeproj: './ios/Sticknet.xcodeproj',
-          profile: './profiles/AppStore_com.stiiick.mobileprovision', # optional if you use sigh
-          target_filter: "Sticknet", # matches name or type of a target
-          build_configuration: "Release",
-          code_signing_identity: 'iPhone Distribution' # optionally specify the codesigning identity
-      )
-
-        match(
-        app_identifier: ["com.stiiick"],
-        type: "appstore",
-    )
-    build_app(scheme: "Sticknet", workspace: "./ios/Sticknet.xcworkspace", export_method: "app-store",
-            export_options: {
-                provisioningProfiles: {
-                    "com.stiiick" => "match AppStore com.stiiick"
-                }
-        })
-   enable_automatic_code_signing(path: "./ios/Sticknet.xcodeproj")
+    # Authenticate with the App Store Connect API key instead of an Apple ID web session,
+    # which fails with "Could not receive latest API key from App Store Connect".
   api_key = app_store_connect_api_key(
     key_id: "8T2666PZLH",
     issuer_id: "36bf6459-d238-4f5f-b7f2-346801adff9e",
@@ -43,13 +18,103 @@ platform :ios do
     duration: 1200, # optional (maximum 1200)
     in_house: false # optional but may be required if using match/sigh
   )
-    upload_to_app_store(
+
+
+    bundle_ids = {
+      "Sticknet" => "com.stiiick",
+      "NotificationServiceExtension" => "com.stiiick.NotificationServiceExtension",
+      "ShareExtension" => "com.stiiick.ShareExtension"
+    }
+
+    match(
+      app_identifier: bundle_ids.values,
+      type: "appstore",
+      api_key: api_key
+    )
+    profiles = lane_context[SharedValues::MATCH_PROVISIONING_PROFILE_MAPPING]
+
+    # The Expo-generated project sets no CODE_SIGN_IDENTITY, so with manual signing Xcode falls back to the
+    # Apple Development certificate and the App Store profiles reject it. Set style, team, identity and
+    # profile explicitly per target (matched by target name) for the Release configuration.
+    bundle_ids.each do |target, bundle_id|
+      update_code_signing_settings(
+        path: "./ios/Sticknet.xcodeproj",
+        targets: [target],
+        build_configurations: ["Release"],
+        use_automatic_signing: false,
+        team_id: "88J4C462WP",
+        code_sign_identity: "Apple Distribution",
+        profile_name: profiles[bundle_id],
+        bundle_identifier: bundle_id
+      )
+    end
+
+    build_app(
+      scheme: "Sticknet",
+      workspace: "./ios/Sticknet.xcworkspace",
+      export_method: "app-store",
+      export_options: { provisioningProfiles: profiles }
+    )
+
+    # Put the project back on automatic signing for day-to-day Xcode builds.
+    update_code_signing_settings(
+      path: "./ios/Sticknet.xcodeproj",
+      targets: bundle_ids.keys,
+      use_automatic_signing: true,
+      team_id: "88J4C462WP",
+      code_sign_identity: "",
+      profile_name: "",
+      profile_uuid: ""
+    )
+    upload_ipa_and_submit(api_key)
+  end
+
+  desc "Submit the already-uploaded build (CFBundleVersion from ios/Sticknet/Info.plist) for App Review"
+  lane :submit do
+    api_key = app_store_connect_api_key(
+      key_id: "8T2666PZLH",
+      issuer_id: "36bf6459-d238-4f5f-b7f2-346801adff9e",
+      key_filepath: "fastlane/fastlane_ios_key.p8",
+      duration: 1200,
+      in_house: false
+    )
+    submit_uploaded_build(api_key)
+  end
+
+  def upload_ipa_and_submit(api_key)
+    begin
+      # Binary upload only; the metadata/submission pass runs separately below.
+      upload_to_app_store(
         api_key: api_key,
         skip_screenshots: true,
-        force: true,
+        skip_metadata: true,
         precheck_include_in_app_purchases: false,
-        submission_information: {add_id_info_uses_idfa: false},
-        submit_for_review: true
+        submit_for_review: false
+      )
+    rescue => e
+      # Recent altool prints "Failed to create URL for 'CDUploaderStateInfoResumeFilePath'" after a
+      # successful upload; fastlane 2.234 mistakes that line for a failure. The build is on its way.
+      raise unless e.message.include?("CDUploaderStateInfoResumeFilePath")
+      UI.important("altool reported a benign resume-file error after 'UPLOAD SUCCEEDED'; continuing to submission")
+    end
+    submit_uploaded_build(api_key)
+  end
+
+  # Waits for App Store Connect to finish processing the build, attaches it to the version and submits.
+  def submit_uploaded_build(api_key)
+    plist = "./ios/Sticknet/Info.plist"
+    upload_to_app_store(
+      api_key: api_key,
+      skip_binary_upload: true,
+      skip_screenshots: true,
+      app_version: get_info_plist_value(path: plist, key: "CFBundleShortVersionString"),
+      # "latest" makes deliver wait until the newest build of this version has finished processing;
+      # a specific build number is looked up once and fails while Apple is still processing it.
+      build_number: "latest",
+      force: true,
+      precheck_include_in_app_purchases: false,
+      submission_information: { add_id_info_uses_idfa: false },
+      submit_for_review: true
     )
   end
 
@@ -67,7 +132,7 @@ platform :ios do
 #         skip_itc: true
 #     )
     match(
-        app_identifier: ["com.stiiick"],
+        app_identifier: ["com.stiiick", "com.stiiick.NotificationServiceExtension", "com.stiiick.ShareExtension"],
         type: "adhoc",
         output_path: "./profiles"
 #         readonly: is_ci
@@ -80,10 +145,33 @@ platform :ios do
           build_configuration: "Release",
           code_signing_identity: 'iPhone Distribution' # optionally specify the codesigning identity
       )
+          update_project_provisioning(
+          xcodeproj: './ios/Sticknet.xcodeproj',
+          profile: './profiles/AdHoc_com.stiiick.NotificationServiceExtension.mobileprovision', # optional if you use sigh
+          target_filter: "NotificationServiceExtension", # matches name or type of a target
+          build_configuration: "Release",
+          code_signing_identity: 'iPhone Distribution' # optionally specify the codesigning identity
+      )
+          update_project_provisioning(
+          xcodeproj: './ios/Sticknet.xcodeproj',
+          profile: './profiles/AdHoc_com.stiiick.mobileprovision', # optional if you use sigh
+          target_filter: "Sticknet", # matches name or type of a target
+          build_configuration: "Release",
+          code_signing_identity: 'iPhone Distribution' # optionally specify the codesigning identity
+      )
+          update_project_provisioning(
+          xcodeproj: './ios/Sticknet.xcodeproj',
+          profile: './profiles/AdHoc_com.stiiick.ShareExtension.mobileprovision', # optional if you use sigh
+          target_filter: "ShareExtension", # matches name or type of a target
+          build_configuration: "Release",
+          code_signing_identity: 'iPhone Distribution' # optionally specify the codesigning identity
+      )
   build_app(scheme: "Sticknet", workspace: "./ios/Sticknet.xcworkspace", export_method: "ad-hoc",
             export_options: {
                 provisioningProfiles: {
                     "com.stiiick" => "match AdHoc com.stiiick",
+                    "com.stiiick.NotificationServiceExtension" => "match AdHoc com.stiiick.NotificationServiceExtension",
+                    "com.stiiick.ShareExtension" => "match AdHoc com.stiiick.ShareExtension",
                 }
     	})
    enable_automatic_code_signing(path: "./ios/Sticknet.xcodeproj")
@@ -92,13 +180,15 @@ end
   desc "Description of what the lane does"
     lane :development do
     match(
-        app_identifier: ["com.stiiick"],
+        app_identifier: ["com.stiiick", "com.stiiick.NotificationServiceExtension", "com.stiiick.ShareExtension"],
         type: "development",
     )
   build_app(scheme: "Sticknet", workspace: "./ios/Sticknet.xcworkspace", export_method: "development",
             export_options: {
                 provisioningProfiles: {
                     "com.stiiick" => "match Development com.stiiick",
+                    "com.stiiick.NotificationServiceExtension" => "match Development com.stiiick.NotificationServiceExtension",
+                    "com.stiiick.ShareExtension" => "match Development com.stiiick.ShareExtension",
                 }
     	})
 end
@@ -116,14 +206,16 @@ platform :android do
     build_type: 'Release',
     project_dir: 'android/',
   )
-#  upload_to_play_store(
-#    skip_upload_apk: true,
-#    skip_upload_screenshots: true,
-##    track: 'internal',
-##    track_promote_to: 'production',
-##    track_promote_release_status: 'draft',
-#    release_status: 'completed',
-#  )
+  # Upload the bundle straight to production and start the rollout; Google review still happens before it goes live.
+  upload_to_play_store(
+    track: 'production',
+    release_status: 'completed',
+    skip_upload_apk: true,
+    skip_upload_metadata: true,
+    skip_upload_changelogs: true,
+    skip_upload_images: true,
+    skip_upload_screenshots: true
+  )
   end
 
   lane :apk do

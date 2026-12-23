@@ -1,8 +1,34 @@
 diff --git a/node_modules/react-native-push-notification/android/build.gradle b/node_modules/react-native-push-notification/android/build.gradle
-index d6019f6..147e8f2 100644
+index d6019f6..e1e9966 100644
 --- a/node_modules/react-native-push-notification/android/build.gradle
 +++ b/node_modules/react-native-push-notification/android/build.gradle
-@@ -51,13 +51,13 @@ android {
+@@ -2,7 +2,7 @@ buildscript {
+     repositories {
+         mavenCentral()
+         google()
+-        jcenter()
++        mavenCentral()
+     }
+     dependencies {
+         classpath 'com.android.tools.build:gradle:3.2.0'
+@@ -13,7 +13,7 @@ allprojects {
+     repositories {
+         mavenCentral()
+         google()
+-        jcenter()
++        mavenCentral()
+     }
+ }
+ 
+@@ -44,20 +44,20 @@ android {
+     buildTypes {
+         release {
+             minifyEnabled false
+-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
++            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+         }
+     }
+ }
  
  dependencies {
      // Use either AndroidX library names or old/support library names based on major version of support lib

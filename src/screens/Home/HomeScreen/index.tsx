@@ -1,5 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {Pressable, RefreshControl, ScrollView, View} from 'react-native';
+import {Pressable, RefreshControl, ScrollView, View, ScrollViewInstance} from 'react-native';
 import {connect, ConnectedProps} from 'react-redux';
 import LottieView from 'lottie-react-native';
 import {widthPercentageToDP as w} from 'react-native-responsive-screen';
@@ -39,7 +39,7 @@ type ReduxProps = ConnectedProps<typeof connector>;
 type Props = ReduxProps & HomeScreenOwnProps;
 
 const HomeScreen: React.FC<Props> = (props) => {
-    const listRef = useRef<ScrollView>(null);
+    const listRef = useRef<ScrollViewInstance | null>(null);
     const [refreshing, setRefreshing] = useState(false);
     let tabListener: any = null;
     const {bottom} = useSafeAreaInsets();

@@ -107,9 +107,6 @@ class ChatsScreen extends Component<ChatScreenProps, ChatScreenState> {
         this.navListener = this.props.navigation.addListener('focus', () => {
             setTimeout(() => this.props.navigation.setParams({tabBarVisible: true}), 278);
             StatusBar.setBarStyle('dark-content', true);
-            if (Platform.OS === 'android') {
-                StatusBar.setBackgroundColor('#fff', true);
-            }
         });
         // @ts-ignore
         this.tabListener = this.props.navigation.getParent().addListener('tabPress', () => {

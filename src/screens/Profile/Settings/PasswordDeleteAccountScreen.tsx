@@ -1,5 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {Alert, Keyboard, KeyboardEvent, Platform, StyleSheet, Text, TextInput, View} from 'react-native';
+import {Alert, Keyboard, KeyboardEvent, Platform, StyleSheet, Text, TextInput, View, TextInputInstance} from 'react-native';
 import {connect, ConnectedProps} from 'react-redux';
 import KeyIcon from '@sticknet/react-native-vector-icons/AntDesign';
 import {widthPercentageToDP as w} from 'react-native-responsive-screen';
@@ -27,7 +27,7 @@ type ReduxProps = ConnectedProps<typeof connector>;
 type Props = ReduxProps & PasswordDeleteAccountScreenProps;
 
 const PasswordDeleteAccountScreen = (props: Props) => {
-    const input = useRef<TextInput>(null);
+    const input = useRef<TextInputInstance | null>(null);
 
     const [password, setPassword] = useState('');
     const [keyboardHeight, setKeyboardHeight] = useState(0);

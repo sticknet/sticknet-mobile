@@ -1,4 +1,5 @@
 import {Dimensions, Platform, StatusBar} from 'react-native';
+import {initialWindowMetrics} from 'react-native-safe-area-context';
 
 const STATUSBAR_DEFAULT_HEIGHT = 20;
 const STATUSBAR_X_HEIGHT = 44;
@@ -58,6 +59,17 @@ if (Platform.OS === 'ios' && !Platform.isPad) {
         isIPhoneWithDynamicIsland_v = true;
         statusBarHeight = STATUSBAR_IP14PRO_HEIGHT;
     }
+
+    // Prefer the real top safe-area inset reported by the OS at startup. The window-size table above
+    // only knows a fixed set of models, and under the UIScene life cycle (iOS 27 SDK) `Dimensions`
+    // may not reflect the final window yet when this module is evaluated.
+    const topInset = initialWindowMetrics?.insets.top ?? 0;
+    if (topInset > STATUSBAR_DEFAULT_HEIGHT) {
+        statusBarHeight = topInset;
+        // Notch devices report 44-50pt; Dynamic Island devices report 54pt or more.
+        isIPhoneWithDynamicIsland_v = topInset >= 54;
+        isIPhoneWithMonobrow_v = !isIPhoneWithDynamicIsland_v;
+    }
 }
 
 export const isIPhoneX = () => isIPhoneX_v;
@@ -70,7 +82,7 @@ export const isIPhoneWithDynamicIsland = () => isIPhoneWithDynamicIsland_v;
 export function getStatusBarHeight(skipAndroid = false) {
     return Platform.select({
         ios: statusBarHeight,
-        android: skipAndroid ? 0 : StatusBar.currentHeight,
+        android: skipAndroid ? 0 : (StatusBar.currentHeight ?? 0),
         default: 0,
     });
 }
