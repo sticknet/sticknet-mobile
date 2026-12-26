@@ -172,6 +172,10 @@ public class SP {
     /// Decrypts data written by `encryptData` (v2) or `pbEncrypt` (v1), deciding by the cipher.
     public func decryptData(cipher: String, salt: String, purpose: String) throws -> Data {
         guard let password = storedPassword() else { throw SPError.storage("no stored password") }
+        return try openData(cipher: cipher, salt: salt, purpose: purpose, password: password)
+    }
+
+    private func openData(cipher: String, salt: String, purpose: String, password: String) throws -> Data {
         if let raw = Data(base64Encoded: cipher), raw.count >= 2 + KeyBackup.nonceLength + KeyBackup.tagLength,
            raw[raw.startIndex] == KeyBackup.version2, KeyBackup.isKnownParameterSet(raw[raw.startIndex + 1]),
            let saltData = Data(base64Encoded: salt), saltData.count == KeyBackup.saltLength {
@@ -1364,12 +1368,13 @@ public class SP {
     /**
      * Re-seals a piece of the integrator's data (`encryptData`, or `pbEncrypt` before it) under the new password of
      * a password change in progress, with the same fresh backup salt the keys are re-sealed under by
-     * `reEncryptKeys(bundle:currentPassword:newPassword:)`. Opens with the stored current password.
+     * `reEncryptKeys(bundle:currentPassword:newPassword:)`. Opens with `currentPassword`, the one the server just
+     * verified, as the key re-encryption does, not with the password stored on the device.
      *
-     * @throws SPError when the cipher does not open or there is no stored password.
+     * @throws SPError when the cipher does not open under `currentPassword`.
      */
-    public func reEncryptData(cipher: String, salt: String, purpose: String, newPassword: String) throws -> (cipher: String, salt: String) {
-        let plaintext = try decryptData(cipher: cipher, salt: salt, purpose: purpose)
+    public func reEncryptData(cipher: String, salt: String, purpose: String, currentPassword: String, newPassword: String) throws -> (cipher: String, salt: String) {
+        let plaintext = try openData(cipher: cipher, salt: salt, purpose: purpose, password: currentPassword)
         let target = try passwordChangeTarget(newPassword)
         let sealed = try KeyBackup.seal(kek: target.kek, parameterSet: target.parameterSet, plaintext: plaintext,
                                         aad: KeyBackup.dataAad(userId: myUserId, purpose: purpose))

@@ -113,7 +113,7 @@ class StickProtocolModule : Module() {
         // The Vault ciphers (fetch-all-vault-cipher) re-sealed under the new password of the change in progress,
         // in backup format v2 with the same fresh salt as the keys. A cipher that does not open (damaged, or not a
         // cipher at all) fails the whole call: the server refuses a password change that leaves a Vault row behind.
-        AsyncFunction("reEncryptCiphers") { ciphersMap: Map<String, Any?>, newPass: String ->
+        AsyncFunction("reEncryptCiphers") { ciphersMap: Map<String, Any?>, currentPass: String, newPass: String ->
             val ciphers = mapToJson(ciphersMap)
             val filesCipher = ciphers.optJSONArray("filesCipher") ?: JSONArray()
             val notesCipher = ciphers.optJSONArray("notesCipher") ?: JSONArray()
@@ -121,18 +121,14 @@ class StickProtocolModule : Module() {
 
             for (i in 0 until filesCipher.length()) {
                 val file = filesCipher.getJSONObject(i)
-                if (file.optString("cipher", "").isNotEmpty()) file.put("cipher", reEncryptCipher(file.getString("cipher"), newPass))
-                if (file.optString("previewCipher", "").isNotEmpty()) {
-                    file.put("previewCipher", reEncryptCipher(file.getString("previewCipher"), newPass))
-                }
+                storedCipher(file, "cipher")?.let { file.put("cipher", reEncryptCipher(it, currentPass, newPass)) }
+                storedCipher(file, "previewCipher")?.let { file.put("previewCipher", reEncryptCipher(it, currentPass, newPass)) }
             }
             for (i in 0 until notesCipher.length()) {
                 val note = notesCipher.getJSONObject(i)
-                if (note.optString("cipher", "").isNotEmpty()) note.put("cipher", reEncryptCipher(note.getString("cipher"), newPass))
+                storedCipher(note, "cipher")?.let { note.put("cipher", reEncryptCipher(it, currentPass, newPass)) }
             }
-            if (profile.optString("profilePictureCipher", "").isNotEmpty()) {
-                profile.put("profilePictureCipher", reEncryptCipher(profile.getString("profilePictureCipher"), newPass))
-            }
+            storedCipher(profile, "profilePictureCipher")?.let { profile.put("profilePictureCipher", reEncryptCipher(it, currentPass, newPass)) }
             jsonToMap(ciphers)
         }
 
@@ -400,6 +396,13 @@ class StickProtocolModule : Module() {
     /** The purpose every Vault cipher (file secrets, previews, notes, the profile picture's own copy) is bound to. */
     private val VAULT_PURPOSE = "vault"
 
+    /** A Vault row's cipher when it holds one: absent, null and empty are stored shapes that need no re-sealing. */
+    private fun storedCipher(row: JSONObject, key: String): String? {
+        if (!row.has(key) || row.isNull(key)) return null
+        val value = row.opt(key) as? String ?: return null
+        return value.ifEmpty { null }
+    }
+
     /** Splits a stored Vault cipher (cipher ∥ 44-character salt) and opens it in whichever format it is in. */
     private fun openVaultCipher(stored: String): ByteArray? {
         if (stored.length <= 44) return null
@@ -409,11 +412,11 @@ class StickProtocolModule : Module() {
     }
 
     // --- Helper: Re-seal a Vault cipher under the new password of the change in progress ---
-    private fun reEncryptCipher(stored: String, newPass: String): String {
+    private fun reEncryptCipher(stored: String, currentPass: String, newPass: String): String {
         if (stored.length <= 44) throw IllegalArgumentException("vault cipher too short")
         val cipher = stored.substring(0, stored.length - 44)
         val salt = stored.substring(stored.length - 44)
-        val sealed = stickProtocol.reEncryptData(cipher, salt, VAULT_PURPOSE, newPass)
+        val sealed = stickProtocol.reEncryptData(cipher, salt, VAULT_PURPOSE, currentPass, newPass)
         return (sealed["cipher"] ?: "") + (sealed["salt"] ?: "")
     }
 

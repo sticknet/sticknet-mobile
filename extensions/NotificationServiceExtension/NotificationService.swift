@@ -31,8 +31,18 @@ private let serverURL = "https://www.sticknet.org"
 private enum SharedDatabase {
   // The app has the same file open (multiProcess), keyed from the Keychain item the app created. `open`, not
   // `openOrReset`: the extension never deletes a database; when it cannot open it, the notification falls back.
-  static let database: YapDatabase? = try? StickProtocolDatabase.open(
-    appGroup: "group." + appBundleId, keychainService: appBundleId + ".database", multiProcess: true)
+  // A file still in plaintext (the app has not run since the update) is left for the app to encrypt in place in
+  // its own process, with its time and memory; the extension does not start that work.
+  static let database: YapDatabase? = {
+    guard let url = StickProtocolDatabase.databaseURL(appGroup: "group." + appBundleId) else { return nil }
+    if let handle = try? FileHandle(forReadingFrom: url) {
+      let header = handle.readData(ofLength: 16)
+      try? handle.close()
+      if header == Data("SQLite format 3\0".utf8) { return nil }
+    }
+    return try? StickProtocolDatabase.open(
+      appGroup: "group." + appBundleId, keychainService: appBundleId + ".database", multiProcess: true)
+  }()
 }
 
 class NotificationService: UNNotificationServiceExtension {

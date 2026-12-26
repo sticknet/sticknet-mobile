@@ -18,7 +18,7 @@ declare class NativeStickProtocolModule extends NativeModule<StickProtocolModule
     // Password change: re-seal the server's full key bundle and the Vault ciphers, then commit once accepted
     reEncryptKeys(password: string): Promise<any>;
     reEncryptKeyBundle(bundle: object, currentPassword: string, newPassword: string): Promise<any>;
-    reEncryptCiphers(ciphers: object, newPass: string): Promise<any>;
+    reEncryptCiphers(ciphers: object, currentPass: string, newPass: string): Promise<any>;
     commitPasswordChange(newPassword: string): Promise<boolean>;
     abandonPasswordChange(): Promise<void>;
 

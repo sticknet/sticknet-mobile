@@ -99,32 +99,32 @@ public class StickProtocolModule: Module {
         // The Vault ciphers (fetch-all-vault-cipher) re-sealed under the new password of the change in progress,
         // in backup format v2 with the same fresh salt as the keys. A cipher that does not open (damaged, or not a
         // cipher at all) fails the whole call: the server refuses a password change that leaves a Vault row behind.
-        AsyncFunction("reEncryptCiphers") { (ciphers: [String: Any], newPass: String) -> [String: Any] in
+        AsyncFunction("reEncryptCiphers") { (ciphers: [String: Any], currentPass: String, newPass: String) -> [String: Any] in
             var filesCipher = ciphers["filesCipher"] as? [[String: Any]] ?? []
             var notesCipher = ciphers["notesCipher"] as? [[String: Any]] ?? []
             var profile = ciphers["profile"] as? [String: Any] ?? [:]
 
             for index in filesCipher.indices {
                 var file = filesCipher[index]
-                if let cipher = file["cipher"] as? String {
-                    file["cipher"] = try reEncryptCipher(cipher: cipher, newPass: newPass)
+                if let cipher = file["cipher"] as? String, !cipher.isEmpty {
+                    file["cipher"] = try reEncryptCipher(cipher: cipher, currentPass: currentPass, newPass: newPass)
                 }
-                if let preview = file["previewCipher"] as? String {
-                    file["previewCipher"] = try reEncryptCipher(cipher: preview, newPass: newPass)
+                if let preview = file["previewCipher"] as? String, !preview.isEmpty {
+                    file["previewCipher"] = try reEncryptCipher(cipher: preview, currentPass: currentPass, newPass: newPass)
                 }
                 filesCipher[index] = file
             }
 
             for index in notesCipher.indices {
                 var note = notesCipher[index]
-                if let cipher = note["cipher"] as? String {
-                    note["cipher"] = try reEncryptCipher(cipher: cipher, newPass: newPass)
+                if let cipher = note["cipher"] as? String, !cipher.isEmpty {
+                    note["cipher"] = try reEncryptCipher(cipher: cipher, currentPass: currentPass, newPass: newPass)
                 }
                 notesCipher[index] = note
             }
 
-            if let profileCipher = profile["profilePictureCipher"] as? String {
-                profile["profilePictureCipher"] = try reEncryptCipher(cipher: profileCipher, newPass: newPass)
+            if let profileCipher = profile["profilePictureCipher"] as? String, !profileCipher.isEmpty {
+                profile["profilePictureCipher"] = try reEncryptCipher(cipher: profileCipher, currentPass: currentPass, newPass: newPass)
             }
 
             return ["filesCipher": filesCipher, "notesCipher": notesCipher, "profile": profile]
@@ -414,11 +414,11 @@ public class StickProtocolModule: Module {
         return try? sp.decryptData(cipher: cipher, salt: salt, purpose: vaultPurpose)
     }
 
-    private func reEncryptCipher(cipher stored: String, newPass: String) throws -> String {
+    private func reEncryptCipher(cipher stored: String, currentPass: String, newPass: String) throws -> String {
         guard stored.count > 44 else { throw NSError(domain: "StickProtocol", code: 1, userInfo: [NSLocalizedDescriptionKey: "vault cipher too short"]) }
         let cipher = String(stored.dropLast(44))
         let salt = String(stored.suffix(44))
-        let sealed = try sp.reEncryptData(cipher: cipher, salt: salt, purpose: vaultPurpose, newPassword: newPass)
+        let sealed = try sp.reEncryptData(cipher: cipher, salt: salt, purpose: vaultPurpose, currentPassword: currentPass, newPassword: newPass)
         return sealed.cipher + sealed.salt
     }
 

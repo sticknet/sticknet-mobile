@@ -350,7 +350,7 @@ export function login({password, authId, method = 'email', callback}: TLoginPara
                     await Keychain.resetGenericPassword({service: `${bundleId}.auth_token`});
                     Alert.alert(
                         'Your keys could not be verified',
-                        'The encryption keys stored for your account could not be decrypted and verified on this device. Check your password, and contact support if this keeps happening.',
+                        'The encryption keys stored for your account could not be restored on this device. Please verify your email again and retry; if this keeps happening, contact support.',
                     );
                     return;
                 }
@@ -755,7 +755,7 @@ export function changePassword({currentPass, newPass, callback}: TChangePassword
             // Keys and Vault ciphers are re-sealed under the new password with one fresh backup salt; nothing is in
             // force on the device until the server accepted the change (commitPasswordChange).
             const keysBody = await StickProtocol.reEncryptKeyBundle(bundleResponse.data.bundle, currentPass, newPass);
-            const vaultCipher = await StickProtocol.reEncryptCiphers(vaultResponse.data, newPass);
+            const vaultCipher = await StickProtocol.reEncryptCiphers(vaultResponse.data, currentPass, newPass);
             dispatch({type: appTemp.REENCRYPTING_CIPHERS_DONE});
             dispatch({type: appTemp.FINISHING_UP});
             keysBody.currentPass = passwordHash;
@@ -765,8 +765,19 @@ export function changePassword({currentPass, newPass, callback}: TChangePassword
             const deviceId = await getUniqueDeviceId();
             const {data} = await axios.post(`${URL}/api/change-password/`, {vaultCipher, keys: keysBody, deviceId}, config);
             if (data.success) {
-                await StickProtocol.commitPasswordChange(newPass);
                 await Keychain.setGenericPassword('PasswordSalt', salt, {service: `${bundleId}.password_salt`});
+                const committed = await StickProtocol.commitPasswordChange(newPass);
+                if (!committed) {
+                    // The server holds the new password but this device could not store it: anything the device
+                    // encrypted from here on would be under the old one, so it logs out and the user logs in again.
+                    finish();
+                    Alert.alert(
+                        'Password changed',
+                        'Your password was changed, but it could not be saved on this device. Please log in again with your new password.',
+                    );
+                    await processLogout(dispatch, () => NavigationService.navigate('Authentication'));
+                    return;
+                }
                 await NavigationService.navigate('Profile');
                 finish();
                 dispatch({type: progress.UPDATE, payload: 'Password Changed Successfully!'});

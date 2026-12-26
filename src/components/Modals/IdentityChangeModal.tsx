@@ -1,5 +1,5 @@
 import React from 'react';
-import {StyleSheet, Text, TouchableOpacity, View} from 'react-native';
+import {Alert, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 import {widthPercentageToDP as w} from 'react-native-responsive-screen';
 import {connect, ConnectedProps} from 'react-redux';
 import KeyIcon from '@sticknet/react-native-vector-icons/AntDesign';
@@ -32,7 +32,12 @@ const IdentityChangeModal: React.FC<ReduxProps> = ({identityChange, connections,
         if (user) NavigationService.navigate('SafetyNumber', {user});
     };
     const accept = async () => {
-        await SPH.acceptIdentity(userId);
+        try {
+            const accepted = await SPH.acceptIdentity(userId);
+            if (!accepted) Alert.alert('Could not accept', 'The new security code could not be confirmed with the server. Try again later.');
+        } catch (error) {
+            Alert.alert('Could not accept', 'The new security code could not be confirmed with the server. Try again later.');
+        }
         dismiss();
     };
     return (

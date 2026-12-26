@@ -167,7 +167,7 @@ describe('auth.js actions functions', () => {
         await waitFor(() => auth.changePassword({currentPass: 'old', newPass: 'new', callback})(store.dispatch));
 
         expect(reEncryptKeyBundle).toHaveBeenCalledWith(bundle, 'old', 'new');
-        expect(reEncryptCiphers).toHaveBeenCalledWith({filesCipher: [{id: 1, cipher: 'fc'}], notesCipher: [], profile: {}}, 'new');
+        expect(reEncryptCiphers).toHaveBeenCalledWith({filesCipher: [{id: 1, cipher: 'fc'}], notesCipher: [], profile: {}}, 'old', 'new');
         const change = mock.history.post.find((call) => call.url === `${URL}/api/change-password/`)!;
         const body = JSON.parse(change.data);
         expect(body.keys.identityKeys[0].cipher).toBe('c2');
