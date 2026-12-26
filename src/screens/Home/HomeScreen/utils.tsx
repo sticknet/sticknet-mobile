@@ -16,6 +16,7 @@ import NotificationListener from '@/src/actions/notifications/NotificationListen
 import {stickProtocolHandlers as SPH} from '@/src/actions/SPHandlers';
 import StickProtocol from '@/modules/stick-protocol';
 import {getAppSettings} from '@/src/utils/common';
+import {applyIdentityMode, isIdentityMode} from '@/src/actions/auth';
 import axios from '@/src/actions/myaxios';
 import {URL} from '@/src/actions/URL';
 import registerForNotifications from '@/src/actions/notifications/registerForNotifications';
@@ -107,6 +108,12 @@ const commonInitializations = async (
     // The handlers report an identity change here; the modal lets the user verify or accept it.
     globalData.onIdentityChanged = (userId: string, status: 'changed' | 'invalid') =>
         props.dispatchAppTempProperty({identityChange: {userId, status}});
+    // The server activated a rotated identity key that this device then could not activate: the device's keys no
+    // longer match the account's, and a login restores them from the server.
+    globalData.onRotationCommitFailed = async () => {
+        Alert.alert('Please log in again', 'Your encryption keys were updated and need to be restored on this device.');
+        await props.logout({callback: () => props.navigation.navigate('Authentication')});
+    };
     if (!props.route?.params?.loggedIn || !props.groups) {
         await props.setUpSPH({userId: props.user.id, oneTimeId: props.user.oneTimeId});
         props.refreshUser({isGeneratingKeys: props.appTemp.isGeneratingKeys, callback: messagesCallback});
@@ -247,11 +254,9 @@ const initializations = async (props: ICommonInitializationsProps) => {
     // configuration later), read with the version floor.
     try {
         const settings = await getAppSettings();
-        if (settings.identityMode === 'off' || settings.identityMode === 'warn' || settings.identityMode === 'enforce') {
-            SPH.setIdentityMode(settings.identityMode);
-        }
+        if (isIdentityMode(settings.identityMode)) await applyIdentityMode(settings.identityMode);
     } catch (error) {
-        // Offline or an older server: the handlers keep their default, warn.
+        // Offline or an older server: the last mode the server served stays in force (applied in setUpSPH).
     }
     // Everything fetched here is decrypted before the keys are rotated.
     await props.fetchConnections();

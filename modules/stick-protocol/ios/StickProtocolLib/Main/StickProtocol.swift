@@ -1107,11 +1107,27 @@ public class SP {
      * the contact is not pinned or the own chain is not this device's.
      */
     public func safetyNumber(ownChain: [[String: Any]], userId: String) -> String? {
-        guard let manager = try? encryptionManager(), let record = manager.storage.contactIdentityRecord(forAddressName: userId),
-              let own = try? IdentityChain.parse(ownChain), let first = own.first else { return nil }
+        return safetyNumber(ownChain: ownChain, userId: userId, theirRoot: nil)
+    }
+
+    /**
+     * The safety number for a root other than the pinned one: `theirRoot` (base64), the start of the chain the
+     * server serves for the contact now. Shown beside the pinned number when the contact's identity changed, so the
+     * user can compare the new code with the contact before accepting it. Nil `theirRoot` means the pinned root.
+     */
+    public func safetyNumber(ownChain: [[String: Any]], userId: String, theirRoot: String?) -> String? {
+        guard let manager = try? encryptionManager(), let own = try? IdentityChain.parse(ownChain), let first = own.first else { return nil }
+        let root: Data
+        if let theirRoot = theirRoot {
+            guard let decoded = Data(base64Encoded: theirRoot) else { return nil }
+            root = decoded
+        } else {
+            guard let record = manager.storage.contactIdentityRecord(forAddressName: userId) else { return nil }
+            root = record.root
+        }
         let held = manager.storage.loadIdentityKey(withId: first.id)?.publicKey
         guard let myRoot = IdentityChain.ownRoot(own, heldPublicKeyOfFirst: held, verify: verifier(manager)) else { return nil }
-        return IdentityChain.safetyNumber(myRoot: myRoot, myUserId: myUserId, theirRoot: record.root, theirUserId: userId)
+        return IdentityChain.safetyNumber(myRoot: myRoot, myUserId: myUserId, theirRoot: root, theirUserId: userId)
     }
 
     /****************************** END OF IDENTITY TRUST METHODS ******************************/

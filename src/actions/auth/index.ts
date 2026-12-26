@@ -285,6 +285,27 @@ export function register(params: TRegisterParams) {
 
 type TLoginParams = {password: string; authId: string; method: string; callback: () => void};
 
+export type TIdentityMode = 'off' | 'warn' | 'enforce';
+
+export function isIdentityMode(value: unknown): value is TIdentityMode {
+    return value === 'off' || value === 'warn' || value === 'enforce';
+}
+
+/**
+ * The identity mode the server serves (`identityMode` in the login bundle and in `get-app-settings`) is applied
+ * to the handlers and kept, so the next start applies the last known mode before any session is built and a
+ * failed settings fetch never falls back from `enforce` to the default `warn`.
+ */
+export async function applyIdentityMode(mode: TIdentityMode) {
+    SPH.setIdentityMode(mode);
+    await AsyncStorage.setItem('@identityMode', mode);
+}
+
+export async function applyStoredIdentityMode() {
+    const stored = await AsyncStorage.getItem('@identityMode');
+    if (isIdentityMode(stored)) SPH.setIdentityMode(stored);
+}
+
 /**
  * After a login that returned a key in backup format v1: re-seals the full login bundle in v2 under the account's
  * one backup salt and posts it to the server with the login password hash. Nothing depends on it finishing; the
@@ -356,7 +377,7 @@ export function login({password, authId, method = 'email', callback}: TLoginPara
                 }
                 SPH.setUp(`Token ${response.data.token}`, response.data.user.id, loginBundle.oneTimeId);
                 await AsyncStorage.setItem('@oneTimeId', loginBundle.oneTimeId);
-                if (loginBundle.identityMode) SPH.setIdentityMode(loginBundle.identityMode);
+                if (isIdentityMode(loginBundle.identityMode)) await applyIdentityMode(loginBundle.identityMode);
                 dispatch({type: auth.FINISHED_REGISTRATION, payload: true});
                 dispatch({type: stickRoom.NEW_ROOM, payload: {roomId: response.data.user.roomId}});
                 dispatch({
@@ -548,6 +569,7 @@ export async function processLogout(dispatch: Dispatch, callback?: () => void) {
     Keychain.resetGenericPassword({service: `${bundleId}.password_salt`});
     AsyncStorage.removeItem('@userId');
     AsyncStorage.removeItem('@oneTimeId');
+    AsyncStorage.removeItem('@identityMode');
     AsyncStorage.removeItem('@loggedIn');
     AsyncStorage.removeItem('@startMessageKeys');
     AsyncStorage.removeItem('@endMessageKeys');
@@ -765,11 +787,17 @@ export function changePassword({currentPass, newPass, callback}: TChangePassword
             const deviceId = await getUniqueDeviceId();
             const {data} = await axios.post(`${URL}/api/change-password/`, {vaultCipher, keys: keysBody, deviceId}, config);
             if (data.success) {
-                await Keychain.setGenericPassword('PasswordSalt', salt, {service: `${bundleId}.password_salt`});
-                const committed = await StickProtocol.commitPasswordChange(newPass);
-                if (!committed) {
-                    // The server holds the new password but this device could not store it: anything the device
-                    // encrypted from here on would be under the old one, so it logs out and the user logs in again.
+                // From here on the server holds the new password. Everything the device must store for it (the
+                // login salt, the password itself and the backup salt) either lands, or the device logs out so it
+                // cannot go on with credentials the account no longer has; the user logs in with the new password.
+                let stored = false;
+                try {
+                    const saltSaved = await Keychain.setGenericPassword('PasswordSalt', salt, {service: `${bundleId}.password_salt`});
+                    stored = saltSaved !== false && (await StickProtocol.commitPasswordChange(newPass));
+                } catch (error) {
+                    stored = false;
+                }
+                if (!stored) {
                     finish();
                     Alert.alert(
                         'Password changed',

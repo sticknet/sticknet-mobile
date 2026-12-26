@@ -27,6 +27,7 @@ import registerForNotifications from '@/src/actions/notifications/registerForNot
 import channels from '@/src/actions/notifications/notificationChannels';
 import CommonNative from '@/modules/common-native';
 import {joinedGroupProcessing} from '@/src/actions/groups';
+import {applyStoredIdentityMode} from '@/src/actions/auth';
 import {TGroup, TGroupRequest, TPreKey, TUser} from '@/src/types';
 
 const bundleId = DeviceInfo.getBundleId();
@@ -83,6 +84,8 @@ export function setUpSPH({userId, oneTimeId}: TSetUpSPHParams) {
         // The one-time id addresses this device's standard sessions; the handlers need it to seal standard keys.
         const storedOneTimeId = oneTimeId || (await AsyncStorage.getItem('@oneTimeId')) || globalData.userOneTimeId;
         await SPH.setUp(token, userId, storedOneTimeId);
+        // The last identity mode the server served, before any session is built this start-up.
+        await applyStoredIdentityMode();
         // The account's key encryption key is derived once here, so the first Vault or key operation does not wait.
         StickProtocol.unlock().catch(() => {});
     };

@@ -281,8 +281,10 @@ public class StickProtocolModule: Module {
             sp.setIdentityVerified(userId: userId, verified: verified)
         }
 
-        AsyncFunction("safetyNumber") { (ownChain: [[String: Any]], userId: String) -> String? in
-            return sp.safetyNumber(ownChain: normalized(ownChain), userId: userId)
+        // theirRoot: a candidate root (the start of the chain the server serves after an identity change), or nil
+        // for the pinned one.
+        AsyncFunction("safetyNumber") { (ownChain: [[String: Any]], userId: String, theirRoot: String?) -> String? in
+            return sp.safetyNumber(ownChain: normalized(ownChain), userId: userId, theirRoot: theirRoot)
         }
 
         // --- decryptText ---

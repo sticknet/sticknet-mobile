@@ -280,8 +280,10 @@ class StickProtocolModule : Module() {
             stickProtocol.setIdentityVerified(userId, verified)
         }
 
-        AsyncFunction("safetyNumber") { ownChain: List<Any?>, userId: String ->
-            stickProtocol.safetyNumber(listToJson(ownChain), userId)
+        // theirRoot: a candidate root (the start of the chain the server serves after an identity change), or null
+        // for the pinned one.
+        AsyncFunction("safetyNumber") { ownChain: List<Any?>, userId: String, theirRoot: String? ->
+            stickProtocol.safetyNumber(listToJson(ownChain), userId, theirRoot)
         }
 
         // --- decryptText ---

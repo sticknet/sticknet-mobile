@@ -204,7 +204,18 @@ const data = {
     },
 };
 
+// The handlers call commitIdentityKeyRotation after the server activated a rotated key and ignore its outcome; a
+// device that could not activate the key is then behind the account, so the app is told and logs out.
+const protocolForHandlers = {
+    ...StickProtocol,
+    commitIdentityKeyRotation: async () => {
+        const committed = await StickProtocol.commitIdentityKeyRotation();
+        if (!committed && globalData.onRotationCommitFailed) globalData.onRotationCommitFailed();
+        return committed;
+    },
+};
+
 // @ts-ignore
 // export default stickProtocolHandlers = new MySpHandlers(StickProtocol, data);
-const stickProtocolHandlers = new MySpHandlers(StickProtocol, data);
+const stickProtocolHandlers = new MySpHandlers(protocolForHandlers, data);
 export {stickProtocolHandlers, IdentityChangedError};

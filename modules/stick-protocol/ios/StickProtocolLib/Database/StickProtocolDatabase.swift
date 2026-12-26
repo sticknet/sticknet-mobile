@@ -44,6 +44,9 @@ public enum StickProtocolDatabaseError: Error, Equatable {
     case deleteFailed(String)
     /// No container exists for the given app group.
     case noContainer(String)
+    /// `openExisting` found the file still in plain SQLite: the app's open encrypts it in place; a caller that must
+    /// not do that work (an app extension) stops here and tries again later.
+    case migrationPending
 }
 
 /// Where the database key spec lives. Production uses the Keychain; tests inject a store.
@@ -112,6 +115,17 @@ public final class KeychainDatabaseKeyStore: StickProtocolDatabaseKeyStore {
         return try open(at: url, keyStore: store, multiProcess: multiProcess)
     }
 
+    /// Like `open`, but never encrypts a plaintext file in place: it throws `migrationPending` instead, leaving the
+    /// file as it is. For a process that must not take on that work and its time, such as an app extension; the app
+    /// itself opens with `open` or `openOrReset` and does the migration.
+    @objc public static func openExisting(appGroup: String, keychainService: String, multiProcess: Bool = false) throws -> YapDatabase {
+        guard let url = databaseURL(appGroup: appGroup) else {
+            throw StickProtocolDatabaseError.noContainer(appGroup)
+        }
+        let store = KeychainDatabaseKeyStore(service: keychainService, accessGroup: appGroup)
+        return try openExisting(at: url, keyStore: store, multiProcess: multiProcess)
+    }
+
     /// Like `open`, but when the file is encrypted and its key is gone, deletes the file and starts a fresh one.
     /// Returns whether that happened, so the integrator can send the user to login (the keys come back from the
     /// server backup). Every other failure is thrown unchanged: a failed migration leaves the plaintext file intact
@@ -145,13 +159,18 @@ public final class KeychainDatabaseKeyStore: StickProtocolDatabaseKeyStore {
         return try withLock(for: url) { try openLocked(at: url, keyStore: keyStore, multiProcess: multiProcess) }
     }
 
+    public static func openExisting(at url: URL, keyStore: StickProtocolDatabaseKeyStore, multiProcess: Bool = false) throws -> YapDatabase {
+        return try withLock(for: url) { try openLocked(at: url, keyStore: keyStore, multiProcess: multiProcess, migrate: false) }
+    }
+
     @discardableResult static func deleteDatabase(at url: URL) throws -> Bool {
         return try withLock(for: url) { try deleteDatabaseLocked(at: url) }
     }
 
-    private static func openLocked(at url: URL, keyStore: StickProtocolDatabaseKeyStore, multiProcess: Bool) throws -> YapDatabase {
-        try recoverStrandedMigration(at: url)
+    private static func openLocked(at url: URL, keyStore: StickProtocolDatabaseKeyStore, multiProcess: Bool, migrate: Bool = true) throws -> YapDatabase {
+        if migrate { try recoverStrandedMigration(at: url) }
         let kind: FileKind? = FileManager.default.fileExists(atPath: url.path) ? try classify(at: url) : nil
+        if kind == .plaintext && !migrate { throw StickProtocolDatabaseError.migrationPending }
         let keySpecHex: String
         if let stored = try keyStore.loadKeySpecHex() {
             guard isValidKeySpecHex(stored) else {

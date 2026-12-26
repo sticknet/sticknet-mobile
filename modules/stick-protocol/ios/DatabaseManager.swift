@@ -29,15 +29,21 @@ import YapDatabase
             didReset = opened.didReset
             _database = opened.database
             return opened.database
-        } catch {
-            // A failed in-place encryption leaves the plaintext file for the next launch to retry; until then the
-            // file still opens as it always did. Any other failure is a configuration problem and has no fallback.
-            NSLog("StickProtocol database: open failed (%@); falling back to the plain file", String(describing: error))
+        } catch StickProtocolDatabaseError.migrationFailed(let detail) {
+            // The in-place encryption of a file that is still plain SQLite failed and left it untouched; the next
+            // launch retries. Until then the plaintext file opens as it always did. Only this case falls back: the
+            // library has classified the file as plaintext, so the plain open cannot touch an encrypted store.
+            NSLog("StickProtocol database: in-place encryption failed (%@); using the plaintext file until the next launch", detail)
             guard let url = StickProtocolDatabase.databaseURL(appGroup: appGroup), let database = YapDatabase(path: url.path) else {
-                fatalError("Stick protocol database could not be opened: \(error)")
+                fatalError("Stick protocol database could not be opened after a failed migration")
             }
             _database = database
             return database
+        } catch {
+            // A wrongly keyed, unreadable or locked encrypted file, or a Keychain refusal: nothing here may open the
+            // file without its key or replace it. The app stops rather than lose or expose the keys; the file is
+            // left for the next launch, and a login restores the keys from the server if it stays unreadable.
+            fatalError("Stick protocol database could not be opened: \(error)")
         }
     }
 

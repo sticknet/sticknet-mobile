@@ -28,7 +28,8 @@ declare class NativeStickProtocolModule extends NativeModule<StickProtocolModule
     pendingIdentityChanges(): Promise<Array<{userId: string; key: string}>>;
     trustedIdentity(userId: string): Promise<TTrustedIdentity | null>;
     setIdentityVerified(userId: string, verified: boolean): Promise<void>;
-    safetyNumber(ownChain: object[], userId: string): Promise<string | null>;
+    /** `theirRoot`: a candidate root (base64) to compute the code for instead of the pinned one. */
+    safetyNumber(ownChain: object[], userId: string, theirRoot?: string | null): Promise<string | null>;
     getRemoteIdentityKey(oneTimeId: string): Promise<string | null>;
     commitIdentityKeyRotation(): Promise<boolean>;
 
