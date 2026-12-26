@@ -10,7 +10,7 @@ import {GestureHandlerRootView} from 'react-native-gesture-handler';
 
 import animations from './utils/animations';
 import TabNavigator from './navigators/TabNavigator';
-import {ConnectionAlert, CreateModal, Loading, MovingFileView, Update} from './components';
+import {ConnectionAlert, CreateModal, IdentityChangeModal, Loading, MovingFileView, Update} from './components';
 import NavigationService from './actions/NavigationService';
 import configureStore from './store';
 import AppKitProvider from '@/src/wallet/AppKitProvider';
@@ -87,6 +87,7 @@ class App extends Component<{}, State> {
                             <Loading />
                             <Update />
                             <CreateModal />
+                            <IdentityChangeModal />
                             <ConnectionAlert />
                             <MovingFileView />
                         </NavigationContainer>

@@ -11,6 +11,14 @@
 NS_ASSUME_NONNULL_BEGIN
 @interface KeyPair : NSObject <NSSecureCoding>
 
+/**
+ * Whether `privateKey` (32 bytes) is the scalar behind `publicKey` (33 bytes with the type byte, as serialized).
+ * Used to tell a correctly decrypted key from a wrong password or a damaged ciphertext, which the stored key
+ * format cannot detect on its own.
+ */
++ (BOOL)privateKey:(NSData *)privateKey matchesPublicKey:(NSData *)publicKey;
+
+
 @property (nonatomic, strong, readonly) NSData *publicKey;
 @property (nonatomic, strong, readonly) NSData *privateKey;
 

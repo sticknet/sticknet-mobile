@@ -1,4 +1,5 @@
 import Keychain from '@sticknet/react-native-keychain';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {Alert, Platform} from 'react-native';
 import DeviceInfo from 'react-native-device-info';
 import {firebase} from '@react-native-firebase/database';
@@ -70,8 +71,8 @@ export function decryptPreKeys({keys}: TDecryptPreKeysParams) {
     };
 }
 
-type TSetUpSPHParams = {userId: string};
-export function setUpSPH({userId}: TSetUpSPHParams) {
+type TSetUpSPHParams = {userId: string; oneTimeId?: string};
+export function setUpSPH({userId, oneTimeId}: TSetUpSPHParams) {
     return async function () {
         let {token} = globalData;
         if (!token) {
@@ -79,7 +80,11 @@ export function setUpSPH({userId}: TSetUpSPHParams) {
             token = `Token ${password}`;
             globalData.token = token;
         }
-        await SPH.setUp(token, userId);
+        // The one-time id addresses this device's standard sessions; the handlers need it to seal standard keys.
+        const storedOneTimeId = oneTimeId || (await AsyncStorage.getItem('@oneTimeId')) || globalData.userOneTimeId;
+        await SPH.setUp(token, userId, storedOneTimeId);
+        // The account's key encryption key is derived once here, so the first Vault or key operation does not wait.
+        StickProtocol.unlock().catch(() => {});
     };
 }
 

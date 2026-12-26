@@ -53,6 +53,8 @@ export interface IAppTempState {
     tabBarHeight: number;
     pendingModal: null | object;
     walletVerified: string | null;
+    /** A contact whose identity key changed without a valid chain (or presented an unverifiable one), until judged. */
+    identityChange: {userId: string; status: 'changed' | 'invalid'} | null;
 }
 
 export const appTempInitialState: IAppTempState = {
@@ -84,6 +86,7 @@ export const appTempInitialState: IAppTempState = {
     movingFile: null,
     focusedVideo: null,
     reEncryptingCiphers: 0,
+    identityChange: null,
     modals: {},
     messageModal: {
         isVisible: false,

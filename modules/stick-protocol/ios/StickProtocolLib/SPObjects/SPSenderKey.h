@@ -15,7 +15,11 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic) int32_t keyId;
 @property (nonatomic, strong, nullable) NSData *keyData;
 
+/** Legacy (before 1.3.0): keyed by the 32-bit hash of the sender key name. Read for migration only. */
 - (nullable instancetype)initWithKeyId:(int32_t)keyId keyData:(nullable NSData *)keyData;
+
+/** Keyed by the full sender key name (`groupId::sender::deviceId`). Every write uses this form. */
+- (nullable instancetype)initWithName:(NSString *)name keyData:(nullable NSData *)keyData;
 
 + (NSString *)uniqueKeyForKeyId:(int32_t)keyId;
 

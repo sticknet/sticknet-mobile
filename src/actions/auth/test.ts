@@ -117,6 +117,86 @@ describe('auth.js actions functions', () => {
         expect(isMessageCorrect).toBe(true);
     });
 
+    test('login() - case: the keys do not verify on the device', async () => {
+        // A bundle that does not decrypt or verify (wrong password, a row the server altered) is a failed login:
+        // no account is kept, the token is dropped, the user is told.
+        const config = configureStore(initialAuthState);
+        store = config.store;
+        mock = new MockAdapter(axios);
+        mock.onPost(`${URL}/api/login/`).reply(200, {
+            correct: true,
+            token: 'tok',
+            user: {...state.auth.user, id: 'abc', oneTimeId: 'otid'},
+            bundle: {identityKeys: [], signedPreKeys: [], preKeys: [], DSKs: [], localId: 1, oneTimeId: 'otid'},
+        });
+        const StickProtocol = require('@/modules/stick-protocol').default;
+        const reInitialize = jest.spyOn(StickProtocol, 'reInitialize').mockResolvedValue(false);
+        const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+
+        const func = auth.login({password: 'password', method: 'email', authId: 'test@test.com', callback: jest.fn()});
+        await waitFor(() => func(store.dispatch));
+
+        expect(reInitialize).toHaveBeenCalled();
+        expect(alert.mock.calls[0][0]).toBe('Your keys could not be verified');
+        expect(store.getState().auth.user).toBeNull();
+        expect(store.getState().auth.finishedRegistration).toBe(false);
+        expect(globalData.token).toBeNull();
+        reInitialize.mockRestore();
+    });
+
+    test('changePassword() - fetches the full key set, re-seals keys and Vault, commits only on success', async () => {
+        const StickProtocol = require('@/modules/stick-protocol').default;
+        mock = new MockAdapter(axios);
+        const bundle = {identityKeys: [{id: 1, cipher: 'c', salt: 's', public: 'p'}], signedPreKeys: [], preKeys: []};
+        mock.onPost(`${URL}/api/fetch-key-bundle/`).reply(200, {verified: true, bundle});
+        mock.onGet(`${URL}/api/fetch-all-vault-cipher/`).reply(200, {
+            filesCipher: [{id: 1, cipher: 'fc'}],
+            notesCipher: [],
+            profile: {},
+        });
+        mock.onPost(`${URL}/api/change-password/`).reply(200, {success: true});
+        const reEncryptKeyBundle = jest
+            .spyOn(StickProtocol, 'reEncryptKeyBundle')
+            .mockResolvedValue({identityKeys: [{id: 1, cipher: 'c2', salt: 's2'}], signedPreKeys: [], preKeys: []});
+        const reEncryptCiphers = jest.spyOn(StickProtocol, 'reEncryptCiphers').mockResolvedValue({filesCipher: [{id: 1, cipher: 'fc2'}], notesCipher: [], profile: {}});
+        const createNewPasswordHash = jest.spyOn(StickProtocol, 'createNewPasswordHash').mockResolvedValue({salt: 'ns', hash: 'nh'});
+        const commit = jest.spyOn(StickProtocol, 'commitPasswordChange').mockResolvedValue(true);
+        const abandon = jest.spyOn(StickProtocol, 'abandonPasswordChange').mockResolvedValue(undefined);
+        const callback = jest.fn();
+
+        await waitFor(() => auth.changePassword({currentPass: 'old', newPass: 'new', callback})(store.dispatch));
+
+        expect(reEncryptKeyBundle).toHaveBeenCalledWith(bundle, 'old', 'new');
+        expect(reEncryptCiphers).toHaveBeenCalledWith({filesCipher: [{id: 1, cipher: 'fc'}], notesCipher: [], profile: {}}, 'new');
+        const change = mock.history.post.find((call) => call.url === `${URL}/api/change-password/`)!;
+        const body = JSON.parse(change.data);
+        expect(body.keys.identityKeys[0].cipher).toBe('c2');
+        expect(body.keys.newPass).toBe('nh');
+        expect(body.keys.newSalt).toBe('ns');
+        expect(body.vaultCipher.filesCipher[0].cipher).toBe('fc2');
+        expect(commit).toHaveBeenCalledWith('new');
+        expect(abandon).not.toHaveBeenCalled();
+        expect(callback).toHaveBeenCalled();
+
+        // A refused change leaves the device as it was: nothing committed, the prepared target dropped.
+        commit.mockClear();
+        mock.onPost(`${URL}/api/change-password/`).reply(200, {success: false, reason: 'incomplete'});
+        const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+        await waitFor(() => auth.changePassword({currentPass: 'old', newPass: 'new', callback: jest.fn()})(store.dispatch));
+        expect(commit).not.toHaveBeenCalled();
+        expect(abandon).toHaveBeenCalled();
+        expect(alert.mock.calls.pop()![1]).toContain('could not be covered');
+
+        // A wrong current password is answered by the key fetch and nothing is re-encrypted.
+        reEncryptKeyBundle.mockClear();
+        mock.onPost(`${URL}/api/fetch-key-bundle/`).reply(200, {verified: false, blocked: false, blockTime: 0});
+        await waitFor(() => auth.changePassword({currentPass: 'wrong', newPass: 'new', callback: jest.fn()})(store.dispatch));
+        expect(reEncryptKeyBundle).not.toHaveBeenCalled();
+        expect(alert.mock.calls.pop()![0]).toBe('Incorrect password');
+
+        [reEncryptKeyBundle, reEncryptCiphers, createNewPasswordHash, commit, abandon].forEach((spy) => spy.mockRestore());
+    });
+
     test('logout()', async () => {
         globalData.unsubscribeNotifications = jest.fn();
         await AsyncStorage.setItem('@userId', 'userId');

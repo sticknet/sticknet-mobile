@@ -1,5 +1,4 @@
 #import <YapDatabase/YapDatabase.h>
-#import "DatabaseSetup.h"
 
 // StickProtocolLib Headers
 #import "CommonCryptoProvider.h"

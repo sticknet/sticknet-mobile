@@ -40,6 +40,7 @@ export interface CommonStackParamList extends ParamListBase {
     FileView: {openModal?: () => void; title?: string; context?: string; index?: number; imagesIds?: string[]};
     MutualConnections: {userId: string; title?: string};
     MutualGroups: {userId: string; title?: string};
+    SafetyNumber: {user: TUser};
     GroupCreate: {createGroup?: () => void};
     SelectTargets: {
         message: TMessage;

@@ -126,14 +126,14 @@
         "redux": "^4.1.2",
         "redux-persist": "^6.0.0",
         "redux-thunk": "^2.4.0",
-        "stick-protocol-handlers": "1.2.2",
+        "stick-protocol-handlers": "https://github.com/sticknet/stick-protocol/releases/download/handlers-1.4.0/stick-protocol-handlers-1.4.0.tgz",
         "uilib-native": "^5.0.1",
         "viem": "2.21.56"
     },
     "devDependencies": {
         "@react-native/jest-preset": "0.88.2",
         "@testing-library/jest-native": "5.4.1",
-        "@testing-library/react-native": "11.5.1",
+        "@testing-library/react-native": "^13.3.3",
         "@types/jest": "30.0.0",
         "@types/lodash": "^4.17.21",
         "@types/react": "~19.3.0",
@@ -153,7 +153,7 @@
         "postinstall-postinstall": "^2.1.0",
         "prettier": "^2.8.3",
         "react-native-typescript-transformer": "^1.2.13",
-        "react-test-renderer": "18.2.0",
+        "react-test-renderer": "19.3.0",
         "ts-jest": "29.0.5",
         "typescript": "~6.0.3"
     },

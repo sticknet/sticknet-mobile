@@ -285,6 +285,23 @@ export function register(params: TRegisterParams) {
 
 type TLoginParams = {password: string; authId: string; method: string; callback: () => void};
 
+/**
+ * After a login that returned a key in backup format v1: re-seals the full login bundle in v2 under the account's
+ * one backup salt and posts it to the server with the login password hash. Nothing depends on it finishing; the
+ * flag the library keeps makes the next login retry until the server accepted it once.
+ */
+export async function upgradeBackupIfNeeded(loginBundle: any, password: string, passwordHash: string) {
+    try {
+        if (!(await StickProtocol.needsBackupUpgrade())) return;
+        const keys = await StickProtocol.upgradeKeyCiphers(loginBundle, password);
+        const config = {headers: {Authorization: globalData.token}};
+        const {data} = await axios.post(`${URL}/api/upgrade-key-ciphers/`, {...keys, currentPass: passwordHash}, config);
+        if (data.success) await StickProtocol.backupUpgradeDone();
+    } catch (error) {
+        // Retried at the next login.
+    }
+}
+
 export function login({password, authId, method = 'email', callback}: TLoginParams) {
     return async function (dispatch: Dispatch) {
         dispatch({type: errors.CLEAR_ERRORS});
@@ -316,22 +333,40 @@ export function login({password, authId, method = 'email', callback}: TLoginPara
                 globalData.accountSecret = null;
                 await Keychain.resetGenericPassword({service: `${bundleId}.limited_access_token`});
                 globalData.token = `Token ${response.data.token}`;
-                SPH.setUp(`Token ${response.data.token}`, response.data.user.id, response.data.user.oneTimeId);
                 await Keychain.setGenericPassword('AuthToken', response.data.token, {
                     service: `${bundleId}.auth_token`,
                     accessGroup: `group.${bundleId}`,
                 });
                 await Keychain.resetGenericPassword({service: `${bundleId}.fcm_token`});
+                // The keys are restored before anything about the account is kept: a bundle that does not decrypt
+                // or does not verify (wrong password, a row the server altered) leaves the device as it was.
+                const loginBundle = response.data.bundle;
+                const {firstPreKeysSet, secondPreKeysSet} = await SPH.parsePreKeys(loginBundle);
+                const restoreBundle = {...loginBundle, preKeys: firstPreKeysSet};
+                const restored = await StickProtocol.reInitialize(restoreBundle, password, response.data.user.id);
+                if (!restored) {
+                    dispatch({type: appTemp.HIDE_PROGRESS_MODAL});
+                    globalData.token = null;
+                    await Keychain.resetGenericPassword({service: `${bundleId}.auth_token`});
+                    Alert.alert(
+                        'Your keys could not be verified',
+                        'The encryption keys stored for your account could not be decrypted and verified on this device. Check your password, and contact support if this keeps happening.',
+                    );
+                    return;
+                }
+                SPH.setUp(`Token ${response.data.token}`, response.data.user.id, loginBundle.oneTimeId);
+                await AsyncStorage.setItem('@oneTimeId', loginBundle.oneTimeId);
+                if (loginBundle.identityMode) SPH.setIdentityMode(loginBundle.identityMode);
                 dispatch({type: auth.FINISHED_REGISTRATION, payload: true});
                 dispatch({type: stickRoom.NEW_ROOM, payload: {roomId: response.data.user.roomId}});
                 dispatch({
                     type: images.FETCH_IMAGES_IDS,
                     payload: {images: response.data.user.highlightsIds, screenId: 'highlights'},
                 });
-                const {firstPreKeysSet, secondPreKeysSet} = await SPH.parsePreKeys(response.data.bundle);
                 dispatch({type: app.DISPATCH_SECOND_PRE_KEYS_SET, payload: secondPreKeysSet});
-                response.data.bundle.preKeys = firstPreKeysSet;
-                await StickProtocol.reInitialize(response.data.bundle, password, response.data.user.id);
+                // A login that returned keys in backup format v1 moves the account to v2 in the background, under
+                // the same password; the server accepts it with the login password hash (KEY_BACKUP.md).
+                upgradeBackupIfNeeded(loginBundle, password, body.passwordHash);
                 await SPH.decryptProfile(response.data.user, dispatch);
                 await dispatch({type: auth.USER_LOADED, payload: response.data.user});
                 StickProtocol.decryptPreKeys(secondPreKeysSet).then(() => {
@@ -427,6 +462,7 @@ export function finishRegistration({userId, method = 'email', password, authId, 
         Keychain.resetGenericPassword({service: `${bundleId}.limited_access_token`});
         globalData.token = `Token ${res.data.token}`;
         await SPH.setUp(`Token ${res.data.token}`, userId, body.oneTimeId);
+        await AsyncStorage.setItem('@oneTimeId', body.oneTimeId);
         await Keychain.setGenericPassword('AuthToken', res.data.token, {
             service: `${bundleId}.auth_token`,
             accessGroup: `group.${bundleId}`,
@@ -690,48 +726,77 @@ export function changePassword({currentPass, newPass, callback}: TChangePassword
     return async function (dispatch: Dispatch) {
         dispatch({type: progress.START_LOADING});
         const config = {headers: {Authorization: globalData.token}};
-        const res = await Keychain.getGenericPassword({service: `${bundleId}.password_salt`});
-        const passwordSalt = res.password;
-        const passwordHash = await StickProtocol.createPasswordHash(currentPass, passwordSalt);
-        const {data} = await axios.post(`${URL}/api/verify-password/`, {password: passwordHash}, config);
-        const response = await axios.get(`${URL}/api/fetch-all-vault-cipher/`, config);
-        dispatch({type: progress.END_LOADING});
-        setTimeout(async () => {
-            if (data.verified) {
-                dispatch({type: appTemp.SHOW_PROGRESS_MODAL});
-                dispatch({type: appTemp.REENCRYPTING_CIPHERS});
-                const vaultCipher = await StickProtocol.reEncryptCiphers(response.data, currentPass, newPass);
-                dispatch({type: appTemp.REENCRYPTING_CIPHERS_DONE});
-                const keysBody = await StickProtocol.reEncryptKeys(newPass);
-                dispatch({type: appTemp.FINISHING_UP});
-                keysBody.currentPass = passwordHash;
-                const {salt, hash} = await StickProtocol.createNewPasswordHash(newPass);
-                keysBody.newPass = hash;
-                keysBody.newSalt = salt;
-                const deviceId = await getUniqueDeviceId();
-                const {data} = await axios.post(
-                    `${URL}/api/change-password/`,
-                    {vaultCipher, keys: keysBody, deviceId},
-                    config,
-                );
-                if (data.success) {
-                    await StickProtocol.updateKeychainPassword(newPass);
-                    await Keychain.setGenericPassword('PasswordSalt', salt, {service: `${bundleId}.password_salt`});
-                    await NavigationService.navigate('Profile');
-                    dispatch({type: appTemp.HIDE_PROGRESS_MODAL});
-                    dispatch({type: appTemp.FINISHING_UP_DONE});
-                    dispatch({type: progress.UPDATE, payload: 'Password Changed Successfully!'});
-                    setTimeout(() => dispatch({type: progress.UPDATED}), 4000);
-                    callback();
-                } else {
-                    dispatch({type: appTemp.HIDE_PROGRESS_MODAL});
-                    Alert.alert('Process Unsuccessful', 'An unknown error has occurred!');
-                }
-            } else {
-                Alert.alert('Incorrect password', 'The password you have entered is incorrect!');
+        const finish = () => {
+            dispatch({type: progress.END_LOADING});
+            dispatch({type: appTemp.HIDE_PROGRESS_MODAL});
+            dispatch({type: appTemp.FINISHING_UP_DONE});
+        };
+        try {
+            const res = await Keychain.getGenericPassword({service: `${bundleId}.password_salt`});
+            const passwordSalt = res.password;
+            const passwordHash = await StickProtocol.createPasswordHash(currentPass, passwordSalt);
+            // The server's full key set, against the current password: a change must cover every key the server
+            // holds, and another device of the account may have added keys since this one logged in.
+            const bundleResponse = await axios.post(`${URL}/api/fetch-key-bundle/`, {passwordHash}, config);
+            if (!bundleResponse.data.verified) {
+                dispatch({type: progress.END_LOADING});
+                if (bundleResponse.data.blocked) {
+                    Alert.alert(
+                        'Temporarily Blocked!',
+                        `Due to too many password attempts, this account is temporarily blocked. Try again in ${bundleResponse.data.blockTime} minute${bundleResponse.data.blockTime !== 1 ? 's' : ''}.`,
+                    );
+                } else Alert.alert('Incorrect password', 'The password you have entered is incorrect!');
+                return;
             }
-        }, 300);
+            const vaultResponse = await axios.get(`${URL}/api/fetch-all-vault-cipher/`, config);
+            dispatch({type: progress.END_LOADING});
+            dispatch({type: appTemp.SHOW_PROGRESS_MODAL});
+            dispatch({type: appTemp.REENCRYPTING_CIPHERS});
+            // Keys and Vault ciphers are re-sealed under the new password with one fresh backup salt; nothing is in
+            // force on the device until the server accepted the change (commitPasswordChange).
+            const keysBody = await StickProtocol.reEncryptKeyBundle(bundleResponse.data.bundle, currentPass, newPass);
+            const vaultCipher = await StickProtocol.reEncryptCiphers(vaultResponse.data, newPass);
+            dispatch({type: appTemp.REENCRYPTING_CIPHERS_DONE});
+            dispatch({type: appTemp.FINISHING_UP});
+            keysBody.currentPass = passwordHash;
+            const {salt, hash} = await StickProtocol.createNewPasswordHash(newPass);
+            keysBody.newPass = hash;
+            keysBody.newSalt = salt;
+            const deviceId = await getUniqueDeviceId();
+            const {data} = await axios.post(`${URL}/api/change-password/`, {vaultCipher, keys: keysBody, deviceId}, config);
+            if (data.success) {
+                await StickProtocol.commitPasswordChange(newPass);
+                await Keychain.setGenericPassword('PasswordSalt', salt, {service: `${bundleId}.password_salt`});
+                await NavigationService.navigate('Profile');
+                finish();
+                dispatch({type: progress.UPDATE, payload: 'Password Changed Successfully!'});
+                setTimeout(() => dispatch({type: progress.UPDATED}), 4000);
+                callback();
+            } else {
+                await StickProtocol.abandonPasswordChange();
+                finish();
+                Alert.alert('Process Unsuccessful', changePasswordFailureText(data));
+            }
+        } catch (error) {
+            await StickProtocol.abandonPasswordChange().catch(() => {});
+            finish();
+            Alert.alert('Process Unsuccessful', 'An unknown error has occurred!');
+        }
     };
+}
+
+/** The server's `reason` for a refused password change, in words (keys/protocol.py in the engine). */
+export function changePasswordFailureText(data: {reason?: string; blockTime?: number}): string {
+    switch (data.reason) {
+        case 'wrong_password':
+            return 'The current password you have entered is incorrect!';
+        case 'blocked':
+            return `Due to too many password attempts, this account is temporarily blocked. Try again in ${data.blockTime} minute${data.blockTime !== 1 ? 's' : ''}.`;
+        case 'incomplete':
+            return 'Some of your keys or Vault items could not be covered by the change. Make sure your other devices are up to date and try again.';
+        default:
+            return 'An unknown error has occurred!';
+    }
 }
 
 type TDeactivateParams = {callback: () => void};

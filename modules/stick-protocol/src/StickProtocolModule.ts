@@ -1,16 +1,36 @@
 import {NativeModule, requireNativeModule} from 'expo';
-import {StickProtocolModuleEvents} from './StickProtocol.types';
+import {StickProtocolModuleEvents, TIdentityStatus, TTrustedIdentity} from './StickProtocol.types';
 
 declare class NativeStickProtocolModule extends NativeModule<StickProtocolModuleEvents> {
     // Initialization & Database
     initialize(userId: string, password: string): Promise<any>;
-    reInitialize(bundle: object, password: string, userId: string): Promise<any>;
+    /** False means the login failed (wrong password, malformed or altered bundle); the device is left as it was. */
+    reInitialize(bundle: object, password: string, userId: string): Promise<boolean>;
     resetDatabase(): Promise<void>;
     checkRegistration(): Promise<boolean>;
 
-    // Re-Encryption
+    // Key backup format v2
+    needsBackupUpgrade(): Promise<boolean>;
+    upgradeKeyCiphers(bundle: object, password: string): Promise<any>;
+    backupUpgradeDone(): Promise<void>;
+    unlock(): Promise<boolean>;
+
+    // Password change: re-seal the server's full key bundle and the Vault ciphers, then commit once accepted
     reEncryptKeys(password: string): Promise<any>;
-    reEncryptCiphers(ciphers: object, currentPass: string, newPass: string): Promise<any>;
+    reEncryptKeyBundle(bundle: object, currentPassword: string, newPassword: string): Promise<any>;
+    reEncryptCiphers(ciphers: object, newPass: string): Promise<any>;
+    commitPasswordChange(newPassword: string): Promise<boolean>;
+    abandonPasswordChange(): Promise<void>;
+
+    // Identity trust (server/IDENTITY_CHAIN.md)
+    trustIdentity(userId: string, chain: object[]): Promise<TIdentityStatus>;
+    acceptIdentity(userId: string, chain: object[]): Promise<boolean>;
+    pendingIdentityChanges(): Promise<Array<{userId: string; key: string}>>;
+    trustedIdentity(userId: string): Promise<TTrustedIdentity | null>;
+    setIdentityVerified(userId: string, verified: boolean): Promise<void>;
+    safetyNumber(ownChain: object[], userId: string): Promise<string | null>;
+    getRemoteIdentityKey(oneTimeId: string): Promise<string | null>;
+    commitIdentityKeyRotation(): Promise<boolean>;
 
     // Pre-Keys & DSKs
     generatePreKeys(nextPreKeyId: number, count: number): Promise<any[]>;
@@ -34,7 +54,7 @@ declare class NativeStickProtocolModule extends NativeModule<StickProtocolModule
     // Sticky Sessions
     createStickySession(userId: string, stickId: string): Promise<any | null>;
     initStickySession(senderId: string, stickId: string, cipherSenderKey: string, identityKeyId: number): Promise<void>;
-    initStandardGroupSession(senderId: string, chatId: string, cipherSenderKey: string): Promise<void>;
+    initStandardGroupSession(senderId: string, chatId: string, cipherSenderKey: string, identityKeyId?: number | null): Promise<void>;
     sessionExists(senderId: string, stickId: string): Promise<boolean>;
     getSenderKey(senderId: string, targetId: string, stickId: string, isSticky: boolean): Promise<string | null>;
     reinitMyStickySession(userId: string, senderKey: object): Promise<boolean>;
@@ -86,9 +106,28 @@ const StickProtocolModule = {
     resetDatabase: nativeModule.resetDatabase.bind(nativeModule),
     checkRegistration: nativeModule.checkRegistration.bind(nativeModule),
 
-    // Re-Encryption
+    // Key backup format v2
+    needsBackupUpgrade: nativeModule.needsBackupUpgrade.bind(nativeModule),
+    upgradeKeyCiphers: nativeModule.upgradeKeyCiphers.bind(nativeModule),
+    backupUpgradeDone: nativeModule.backupUpgradeDone.bind(nativeModule),
+    unlock: nativeModule.unlock.bind(nativeModule),
+
+    // Password change
     reEncryptKeys: nativeModule.reEncryptKeys.bind(nativeModule),
+    reEncryptKeyBundle: nativeModule.reEncryptKeyBundle.bind(nativeModule),
     reEncryptCiphers: nativeModule.reEncryptCiphers.bind(nativeModule),
+    commitPasswordChange: nativeModule.commitPasswordChange.bind(nativeModule),
+    abandonPasswordChange: nativeModule.abandonPasswordChange.bind(nativeModule),
+
+    // Identity trust
+    trustIdentity: nativeModule.trustIdentity.bind(nativeModule),
+    acceptIdentity: nativeModule.acceptIdentity.bind(nativeModule),
+    pendingIdentityChanges: nativeModule.pendingIdentityChanges.bind(nativeModule),
+    trustedIdentity: nativeModule.trustedIdentity.bind(nativeModule),
+    setIdentityVerified: nativeModule.setIdentityVerified.bind(nativeModule),
+    safetyNumber: nativeModule.safetyNumber.bind(nativeModule),
+    getRemoteIdentityKey: nativeModule.getRemoteIdentityKey.bind(nativeModule),
+    commitIdentityKeyRotation: nativeModule.commitIdentityKeyRotation.bind(nativeModule),
 
     // Pre-Keys & DSKs
     generatePreKeys: nativeModule.generatePreKeys.bind(nativeModule),
@@ -145,9 +184,14 @@ const StickProtocolModule = {
         return nativeModule.initStickySession(senderId, stickId, cipherSenderKey, identityKeyId);
     },
 
-    initStandardGroupSession(senderId: string, chatId: string, cipherSenderKey: string): Promise<void> | null {
+    initStandardGroupSession(
+        senderId: string,
+        chatId: string,
+        cipherSenderKey: string,
+        identityKeyId: number | null = null,
+    ): Promise<void> | null {
         if ((!senderId || !chatId || !cipherSenderKey) && !__DEV__) return null;
-        return nativeModule.initStandardGroupSession(senderId, chatId, cipherSenderKey);
+        return nativeModule.initStandardGroupSession(senderId, chatId, cipherSenderKey, identityKeyId);
     },
 
     reinitMyStickySession(userId: string, senderKey: object): Promise<boolean> | null {

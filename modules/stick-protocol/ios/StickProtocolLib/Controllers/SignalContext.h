@@ -16,5 +16,10 @@ NS_ASSUME_NONNULL_BEGIN
 
 - (nullable instancetype) initWithStorage:(SignalStorage*)storage;
 
+/// XEdDSA signature (64 bytes) of `data` by a Curve25519 private scalar (32 bytes), as Curve.calculateSignature.
+- (nullable NSData*)signData:(NSData*)data withPrivateKey:(NSData*)privateKey;
+/// Whether `signature` is the signature of `data` by the 33-byte serialized public key, as Curve.verifySignature.
++ (BOOL)verifySignature:(NSData*)signature ofData:(NSData*)data withPublicKey:(NSData*)publicKey;
+
 @end
 NS_ASSUME_NONNULL_END

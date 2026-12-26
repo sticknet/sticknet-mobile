@@ -14,6 +14,8 @@ import {NavigationProp, RouteProp} from '@react-navigation/native';
 import {basicLimit, bgNotif, commonInitProps, globalData} from '@/src/actions/globalVariables';
 import NotificationListener from '@/src/actions/notifications/NotificationListener';
 import {stickProtocolHandlers as SPH} from '@/src/actions/SPHandlers';
+import StickProtocol from '@/modules/stick-protocol';
+import {getAppSettings} from '@/src/utils/common';
 import axios from '@/src/actions/myaxios';
 import {URL} from '@/src/actions/URL';
 import registerForNotifications from '@/src/actions/notifications/registerForNotifications';
@@ -89,11 +91,24 @@ const commonInitializations = async (
         if (state === 'active') checkShareExtension(props);
     });
     NetInfo.addEventListener((state) => handleConnectivityChange(state, props));
+    // The native library holds no account although the app believes it is logged in: the key database was reset
+    // (a device migration or a keystore reset left it unreadable) and the keys come back from the server at login.
+    if (props.finishedRegistration && !(await StickProtocol.checkRegistration())) {
+        Alert.alert(
+            'Please log in again',
+            'The encryption keys on this device need to be restored from your account backup.',
+        );
+        await props.logout({callback: () => props.navigation.navigate('Authentication')});
+        return;
+    }
     if (!props.initComplete && props.secondPreKeysSet) {
         props.decryptPreKeys(props.secondPreKeysSet);
     }
+    // The handlers report an identity change here; the modal lets the user verify or accept it.
+    globalData.onIdentityChanged = (userId: string, status: 'changed' | 'invalid') =>
+        props.dispatchAppTempProperty({identityChange: {userId, status}});
     if (!props.route?.params?.loggedIn || !props.groups) {
-        await props.setUpSPH({userId: props.user.id});
+        await props.setUpSPH({userId: props.user.id, oneTimeId: props.user.oneTimeId});
         props.refreshUser({isGeneratingKeys: props.appTemp.isGeneratingKeys, callback: messagesCallback});
     }
     if (props.user && props.finishedRegistration) {
@@ -228,8 +243,19 @@ const initializations = async (props: ICommonInitializationsProps) => {
     commonInitProps.notificationListener = new NotificationListener(props);
     commonInitProps.notificationListener.startListeners();
     checkShareExtension(props);
-    props.fetchConnections();
-    props.fetchHomeItems();
+    // The identity mode the server serves decides what an identity change does (warn at release, enforce by
+    // configuration later), read with the version floor.
+    try {
+        const settings = await getAppSettings();
+        if (settings.identityMode === 'off' || settings.identityMode === 'warn' || settings.identityMode === 'enforce') {
+            SPH.setIdentityMode(settings.identityMode);
+        }
+    } catch (error) {
+        // Offline or an older server: the handlers keep their default, warn.
+    }
+    // Everything fetched here is decrypted before the keys are rotated.
+    await props.fetchConnections();
+    await props.fetchHomeItems();
     checkForInitialUrl(props);
     // dynamicLinks().onLink((payload) => handleDynamicLink(payload, props));
     // @ts-ignore

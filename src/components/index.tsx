@@ -58,6 +58,7 @@ import Icon from './Icons/Icon';
 import VaultNote from './Vault/VaultNote';
 import CreateButton from './Buttons/CreateButton';
 import CreateModal from './Modals/CreateModal';
+import IdentityChangeModal from './Modals/IdentityChangeModal';
 import Empty from './Empty';
 import MovingFileView from './Vault/MovingFileView';
 import UploadingView from './Vault/UploadingView';
@@ -141,6 +142,7 @@ export {
     VaultNote,
     CreateButton,
     CreateModal,
+    IdentityChangeModal,
     Empty,
     MovingFileView,
     UploadingView,

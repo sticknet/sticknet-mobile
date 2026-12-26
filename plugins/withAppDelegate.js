@@ -73,8 +73,8 @@ module.exports = (config) => {
             contents = contents.replace(
                 /(\n[ \t]*)return super\.application\(application, didFinishLaunchingWithOptions: launchOptions\)/,
                 firebaseLine +
-                    `$1let database = DatabaseSetup.setupDatabase(withBundleId: Bundle.main.bundleIdentifier!)` +
-                    `$1DatabaseManager.shared.setDatabase(database)` +
+                    // Opens (and, once, encrypts in place) the key database before React Native starts.
+                    `$1_ = DatabaseManager.shared.database` +
                     `$1UNUserNotificationCenter.current().delegate = self` +
                     `$1return super.application(application, didFinishLaunchingWithOptions: launchOptions)`,
             );

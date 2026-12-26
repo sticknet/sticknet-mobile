@@ -46,7 +46,7 @@ class OtherProfileScreen extends Component<Props, OtherProfileScreenState> {
     constructor(props: Props) {
         super(props);
         this.listRef = React.createRef();
-        this.headerItems = ['Info', 'Message', 'Connections', 'Groups'];
+        this.headerItems = ['Info', 'Message', 'Connections', 'Groups', 'Security'];
         this.state = {
             refreshing: false,
             modalVisible: false,
@@ -209,6 +209,16 @@ class OtherProfileScreen extends Component<Props, OtherProfileScreenState> {
                     style={s.card}
                     onPress={() => this.props.navigation.navigate('MutualGroups', {userId: this.props.user?.id})}>
                     <Text>Mutual Groups</Text>
+                </Pressable>
+            );
+        }
+        if (item.item === 'Security') {
+            return (
+                <Pressable
+                    style={s.card}
+                    testID="security-code"
+                    onPress={() => this.props.navigation.navigate('SafetyNumber', {user: this.props.user as TUser})}>
+                    <Text>Verify security code</Text>
                 </Pressable>
             );
         }

@@ -281,7 +281,8 @@ static const NSUInteger kHMAC256_EnvelopeKeyLength = 20;
                                               matchingHMAC:hmac
                                                     digest:digest];
     if (!decryptedData) {
-        SPFailDebug(@"couldn't decrypt file.");
+        // Expected on a tampered or truncated file; reported through the error, never asserted.
+        SPLogError(@"couldn't decrypt file.");
         *error = CryptoErrorWithCodeDescription(CryptoErrorCode_FailedToDecryptMessage, NSLocalizedString(@"ERROR_MESSAGE_INVALID_MESSAGE", @""));
         return nil;
     }

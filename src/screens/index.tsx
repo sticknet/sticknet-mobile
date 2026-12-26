@@ -59,6 +59,7 @@ import ManageStorageScreen from './Profile/ManageStorageScreen';
 import RoomStorageScreen from './Profile/RoomStorageScreen';
 import MutualConnectionsScreen from './Profile/MutualConnectionsScreen';
 import MutualGroupsScreen from './Profile/MutualGroupsScreen';
+import SafetyNumberScreen from './Profile/SafetyNumberScreen';
 
 export {
     HomeScreen,
@@ -122,4 +123,5 @@ export {
     RoomStorageScreen,
     MutualConnectionsScreen,
     MutualGroupsScreen,
+    SafetyNumberScreen,
 };
