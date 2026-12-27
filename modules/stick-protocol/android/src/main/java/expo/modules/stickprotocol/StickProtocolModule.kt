@@ -259,6 +259,13 @@ class StickProtocolModule : Module() {
             stickProtocol.getRemoteIdentityKey(oneTimeId)
         }
 
+        // --- commitIdentityKeyRotation ---
+        // Activates the identity key and signed prekey the last refreshIdentityKey prepared, once the server accepted
+        // them. False when there is nothing to activate or it could not be loaded.
+        AsyncFunction("commitIdentityKeyRotation") {
+            stickProtocol.commitIdentityKeyRotation()
+        }
+
         // --- identity trust (server/IDENTITY_CHAIN.md) ---
         AsyncFunction("trustIdentity") { userId: String, chain: List<Any?> ->
             stickProtocol.trustIdentity(userId, listToJson(chain))

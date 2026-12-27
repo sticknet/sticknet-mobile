@@ -260,6 +260,13 @@ public class StickProtocolModule: Module {
             return sp.remoteIdentityKey(oneTimeId: oneTimeId)
         }
 
+        // --- commitIdentityKeyRotation ---
+        // Activates the identity key and signed prekey the last refreshIdentityKey prepared, once the server accepted
+        // them. False when there is nothing to activate or it could not be loaded.
+        AsyncFunction("commitIdentityKeyRotation") { () -> Bool in
+            return sp.commitIdentityKeyRotation()
+        }
+
         // --- identity trust (server/IDENTITY_CHAIN.md) ---
         AsyncFunction("trustIdentity") { (userId: String, chain: [[String: Any]]) -> String in
             return sp.trustIdentity(userId: userId, chain: normalized(chain))
