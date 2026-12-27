@@ -1119,7 +1119,7 @@ public class SP {
         guard let manager = try? encryptionManager(), let own = try? IdentityChain.parse(ownChain), let first = own.first else { return nil }
         let root: Data
         if let theirRoot = theirRoot {
-            guard let decoded = Data(base64Encoded: theirRoot) else { return nil }
+            guard let decoded = Data(base64Encoded: theirRoot), decoded.count == KeyLimits.publicKeyLength else { return nil }
             root = decoded
         } else {
             guard let record = manager.storage.contactIdentityRecord(forAddressName: userId) else { return nil }

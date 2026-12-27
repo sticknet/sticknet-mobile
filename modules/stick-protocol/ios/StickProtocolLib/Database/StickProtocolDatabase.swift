@@ -47,6 +47,8 @@ public enum StickProtocolDatabaseError: Error, Equatable {
     /// `openExisting` found the file still in plain SQLite: the app's open encrypts it in place; a caller that must
     /// not do that work (an app extension) stops here and tries again later.
     case migrationPending
+    /// `openExisting` found no database: creating one, and its key, is the app's to do.
+    case databaseMissing
 }
 
 /// Where the database key spec lives. Production uses the Keychain; tests inject a store.
@@ -115,9 +117,10 @@ public final class KeychainDatabaseKeyStore: StickProtocolDatabaseKeyStore {
         return try open(at: url, keyStore: store, multiProcess: multiProcess)
     }
 
-    /// Like `open`, but never encrypts a plaintext file in place: it throws `migrationPending` instead, leaving the
-    /// file as it is. For a process that must not take on that work and its time, such as an app extension; the app
-    /// itself opens with `open` or `openOrReset` and does the migration.
+    /// Like `open`, but never changes what is on disk: a plaintext file is not encrypted in place (`migrationPending`),
+    /// a missing database is not created (`databaseMissing`), and a stranded migration copy is not touched. For a
+    /// process that must leave that work to the app, such as an app extension; the app itself opens with `open` or
+    /// `openOrReset`.
     @objc public static func openExisting(appGroup: String, keychainService: String, multiProcess: Bool = false) throws -> YapDatabase {
         guard let url = databaseURL(appGroup: appGroup) else {
             throw StickProtocolDatabaseError.noContainer(appGroup)
@@ -170,7 +173,10 @@ public final class KeychainDatabaseKeyStore: StickProtocolDatabaseKeyStore {
     private static func openLocked(at url: URL, keyStore: StickProtocolDatabaseKeyStore, multiProcess: Bool, migrate: Bool = true) throws -> YapDatabase {
         if migrate { try recoverStrandedMigration(at: url) }
         let kind: FileKind? = FileManager.default.fileExists(atPath: url.path) ? try classify(at: url) : nil
-        if kind == .plaintext && !migrate { throw StickProtocolDatabaseError.migrationPending }
+        if !migrate {
+            if kind == nil { throw StickProtocolDatabaseError.databaseMissing }
+            if kind == .plaintext { throw StickProtocolDatabaseError.migrationPending }
+        }
         let keySpecHex: String
         if let stored = try keyStore.loadKeySpecHex() {
             guard isValidKeySpecHex(stored) else {
