@@ -117,10 +117,11 @@ public final class KeychainDatabaseKeyStore: StickProtocolDatabaseKeyStore {
         return try open(at: url, keyStore: store, multiProcess: multiProcess)
     }
 
-    /// Like `open`, but never changes what is on disk: a plaintext file is not encrypted in place (`migrationPending`),
-    /// a missing database is not created (`databaseMissing`), and a stranded migration copy is not touched. For a
-    /// process that must leave that work to the app, such as an app extension; the app itself opens with `open` or
-    /// `openOrReset`.
+    /// Like `open`, but never creates or migrates the database or its key: a plaintext file is not encrypted in place
+    /// (`migrationPending`), a missing database is not created (`databaseMissing`), and a stranded migration copy
+    /// is not touched. The only file it may create is the lock file beside the database that serialises every open
+    /// across the app and its extensions. For a process that must leave the real work to the app, such as an app
+    /// extension; the app itself opens with `open` or `openOrReset`.
     @objc public static func openExisting(appGroup: String, keychainService: String, multiProcess: Bool = false) throws -> YapDatabase {
         guard let url = databaseURL(appGroup: appGroup) else {
             throw StickProtocolDatabaseError.noContainer(appGroup)
