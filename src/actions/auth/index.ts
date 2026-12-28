@@ -269,7 +269,7 @@ export function register(params: TRegisterParams) {
             }
             dispatch({type: progress.END_LOADING});
         } catch (error) {
-            if (error?.toString().includes('401')) {
+            if (isUnauthorized(error)) {
                 NavigationService.navigate('Authentication');
                 await processLogout(dispatch);
             } else {
@@ -282,6 +282,16 @@ export function register(params: TRegisterParams) {
 }
 
 // Todo: need test, StickInit methods mocking not working
+
+/** Whether a request was refused by the server (HTTP 401), which means the session or limited-access token is gone. */
+export function isUnauthorized(error: any): boolean {
+    return error?.response?.status === 401;
+}
+
+/** The first line of an error's message, for an alert: a native error carries the whole JavaScript stack. */
+export function errorSummary(error: any): string {
+    return String(error?.message ?? error ?? 'unknown error').split('\n')[0];
+}
 
 type TLoginParams = {password: string; authId: string; method: string; callback: () => void};
 
@@ -423,12 +433,14 @@ export function login({password, authId, method = 'email', callback}: TLoginPara
             }
         } catch (error) {
             dispatch({type: progress.END_LOADING});
-            if (error?.toString().includes('401')) {
+            dispatch({type: appTemp.HIDE_PROGRESS_MODAL});
+            if (isUnauthorized(error)) {
                 NavigationService.navigate('Authentication');
                 Alert.alert('Your session has expired', 'You need to verify your email again');
                 await processLogout(dispatch);
             } else {
-                Alert.alert('Unknown Error', error?.toString());
+                console.warn('login failed', error);
+                Alert.alert('Unknown Error', errorSummary(error));
             }
         }
     };
@@ -470,7 +482,7 @@ export function finishRegistration({userId, method = 'email', password, authId, 
             res = await axios.post(`${URL}/api/upload-pkb/`, body, config);
         } catch (error) {
             dispatch({type: appTemp.HIDE_PROGRESS_MODAL});
-            if (error?.toString().includes('401')) {
+            if (isUnauthorized(error)) {
                 NavigationService.navigate('Authentication');
                 Alert.alert('Your Session has expired', 'You need to verify your email/wallet again');
                 await processLogout(dispatch);
@@ -479,43 +491,57 @@ export function finishRegistration({userId, method = 'email', password, authId, 
             }
             return;
         }
-        globalData.limitedAccessToken = null;
-        Keychain.resetGenericPassword({service: `${bundleId}.limited_access_token`});
-        globalData.token = `Token ${res.data.token}`;
-        await SPH.setUp(`Token ${res.data.token}`, userId, body.oneTimeId);
-        await AsyncStorage.setItem('@oneTimeId', body.oneTimeId);
-        await Keychain.setGenericPassword('AuthToken', res.data.token, {
-            service: `${bundleId}.auth_token`,
-            accessGroup: `group.${bundleId}`,
-        });
-        await SPH.uploadSenderKeys(`${res.data.partyId}0`, [userId]);
-        await SPH.uploadSenderKeys(`${res.data.selfPartyId}0`, [userId]);
-        dispatch({type: auth.UPDATE_USER, payload: {roomId: res.data.selfPartyId}});
-        dispatch({type: stickRoom.NEW_ROOM, payload: {roomId: res.data.selfPartyId}});
-        await firebase.auth().signInWithCustomToken(res.data.firebaseToken);
-        const firebaseEmail = email || `${ethereumAddress}@eth.com`;
-        firebase.auth().currentUser!.updateEmail(firebaseEmail);
-        await initOneToOne({id: userId, roomId: res.data.selfPartyId, isGroup: false}, {
-            id: userId,
-            roomId: res.data.selfPartyId,
-        } as TUser);
-        await dispatch({type: auth.FINISHED_REGISTRATION, payload: true});
-        await AsyncStorage.setItem('@loggedIn', '1');
-        dispatch({type: appTemp.HIDE_PROGRESS_MODAL});
-        if (Config.TESTING === '1') {
-            dispatch({type: progress.END_LOADING});
+        // The account and its keys are on the server from here on. A failure in what follows (sessions, the
+        // first sender keys, Firebase) is shown, and the device is cleared so the next login restores everything
+        // from the server instead of going on with a half-set-up account.
+        try {
+            globalData.limitedAccessToken = null;
+            Keychain.resetGenericPassword({service: `${bundleId}.limited_access_token`});
+            globalData.token = `Token ${res.data.token}`;
+            await SPH.setUp(`Token ${res.data.token}`, userId, body.oneTimeId);
+            await AsyncStorage.setItem('@oneTimeId', body.oneTimeId);
+            await Keychain.setGenericPassword('AuthToken', res.data.token, {
+                service: `${bundleId}.auth_token`,
+                accessGroup: `group.${bundleId}`,
+            });
+            await SPH.uploadSenderKeys(`${res.data.partyId}0`, [userId]);
+            await SPH.uploadSenderKeys(`${res.data.selfPartyId}0`, [userId]);
+            dispatch({type: auth.UPDATE_USER, payload: {roomId: res.data.selfPartyId}});
+            dispatch({type: stickRoom.NEW_ROOM, payload: {roomId: res.data.selfPartyId}});
+            await firebase.auth().signInWithCustomToken(res.data.firebaseToken);
+            const firebaseEmail = email || `${ethereumAddress}@eth.com`;
+            firebase.auth().currentUser!.updateEmail(firebaseEmail);
+            await initOneToOne({id: userId, roomId: res.data.selfPartyId, isGroup: false}, {
+                id: userId,
+                roomId: res.data.selfPartyId,
+            } as TUser);
+            await dispatch({type: auth.FINISHED_REGISTRATION, payload: true});
+            await AsyncStorage.setItem('@loggedIn', '1');
+            dispatch({type: appTemp.HIDE_PROGRESS_MODAL});
+            if (Config.TESTING === '1') {
+                dispatch({type: progress.END_LOADING});
+            }
+            Platform.OS === 'ios' ? setTimeout(() => callback(), 500) : callback();
+            dispatch({type: progress.UPDATE, payload: 'Congratulations, all is done!'});
+            setTimeout(() => dispatch({type: progress.UPDATED}), 4000);
+            dispatch({type: appTemp.GENERATING_KEYS});
+            // Upload extra preKeys on two batches after finishing registration
+            if (Config.TESTING !== '1') {
+                await SPH.refillPreKeys(10, 10);
+                await SPH.refillPreKeys(20, 50);
+            }
+            dispatch({type: appTemp.GENERATING_KEYS_DONE});
+            dispatch({type: appTemp.FINISHING_UP_DONE});
+        } catch (error) {
+            console.warn('registration could not be completed', error);
+            dispatch({type: appTemp.HIDE_PROGRESS_MODAL});
+            dispatch({type: appTemp.FINISHING_UP_DONE});
+            Alert.alert(
+                'Could not finish setting up your account',
+                `${errorSummary(error)}. Please verify your email and log in with your new password.`,
+            );
+            await processLogout(dispatch, () => NavigationService.navigate('Authentication'));
         }
-        Platform.OS === 'ios' ? setTimeout(() => callback(), 500) : callback();
-        dispatch({type: progress.UPDATE, payload: 'Congratulations, all is done!'});
-        setTimeout(() => dispatch({type: progress.UPDATED}), 4000);
-        dispatch({type: appTemp.GENERATING_KEYS});
-        // Upload extra preKeys on two batches after finishing registration
-        if (Config.TESTING !== '1') {
-            await SPH.refillPreKeys(10, 10);
-            await SPH.refillPreKeys(20, 50);
-        }
-        dispatch({type: appTemp.GENERATING_KEYS_DONE});
-        dispatch({type: appTemp.FINISHING_UP_DONE});
     };
 }
 
@@ -626,7 +652,7 @@ export function fetchDevices({callback}: TFetchDevicesParams) {
             const response = await axios.post(`${URL}/api/fetch-devices/`, {phone, email, currentDeviceId}, config);
             data = response.data;
         } catch (error) {
-            if (error?.toString().includes('401')) {
+            if (isUnauthorized(error)) {
                 NavigationService.navigate('Authentication');
                 Alert.alert('Your Session has expired', 'You need to verify your phone number again');
                 await processLogout(dispatch);
@@ -701,7 +727,7 @@ export function recreateUser({callback}: TRecreateUserParams) {
             const response = await axios.post(`${URL}/api/recreate-user/`, {userId, phone}, config);
             data = response.data;
         } catch (error) {
-            if (error?.toString().includes('401')) {
+            if (isUnauthorized(error)) {
                 NavigationService.navigate('Authentication');
                 Alert.alert('Your Session has expired', 'You need to verify your phone number again');
                 await processLogout(dispatch);

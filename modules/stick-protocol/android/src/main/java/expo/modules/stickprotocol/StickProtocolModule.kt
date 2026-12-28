@@ -44,8 +44,8 @@ class StickProtocolModule : Module() {
         // --- reInitialize ---
         // False means the login failed: a wrong password, a malformed bundle or a row the server altered. The
         // device is left as it was (or reset after a storage failure); nothing partial is kept.
-        AsyncFunction("reInitialize") { bundle: Map<String, Any?>, password: String, userId: String ->
-            stickProtocol.reInitialize(mapToJson(bundle), password, userId) { event ->
+        AsyncFunction("reInitialize") { bundle: String, password: String, userId: String ->
+            stickProtocol.reInitialize(parseObject(bundle), password, userId) { event ->
               val progress = event.getInt("progress")
               val total = event.getInt("total")
               sendEvent("KeysProgress", mapOf("progress" to progress, "total" to total))
@@ -59,8 +59,8 @@ class StickProtocolModule : Module() {
         }
 
         // The login bundle re-sealed in v2 under the account's one backup salt, for /api/upgrade-key-ciphers/.
-        AsyncFunction("upgradeKeyCiphers") { bundle: Map<String, Any?>, password: String ->
-            jsonToMap(stickProtocol.upgradeKeyCiphers(mapToJson(bundle), password) { event ->
+        AsyncFunction("upgradeKeyCiphers") { bundle: String, password: String ->
+            jsonToMap(stickProtocol.upgradeKeyCiphers(parseObject(bundle), password) { event ->
                 sendEvent("KeysProgress", mapOf("progress" to event.getInt("progress"), "total" to event.getInt("total")))
             })
         }
@@ -78,8 +78,8 @@ class StickProtocolModule : Module() {
         // --- password change ---
         // The server's full key bundle (fetch-key-bundle) re-sealed under the new password with a fresh backup
         // salt. Nothing is in force until commitPasswordChange.
-        AsyncFunction("reEncryptKeyBundle") { bundle: Map<String, Any?>, currentPassword: String, newPassword: String ->
-            jsonToMap(stickProtocol.reEncryptKeys(mapToJson(bundle), currentPassword, newPassword) { event ->
+        AsyncFunction("reEncryptKeyBundle") { bundle: String, currentPassword: String, newPassword: String ->
+            jsonToMap(stickProtocol.reEncryptKeys(parseObject(bundle), currentPassword, newPassword) { event ->
                 sendEvent("KeysProgress", mapOf("progress" to event.getInt("progress"), "total" to event.getInt("total")))
             })
         }
@@ -94,8 +94,8 @@ class StickProtocolModule : Module() {
         }
 
         // --- decryptPreKeys ---
-        AsyncFunction("decryptPreKeys") { preKeys: List<Any?> ->
-            stickProtocol.decryptPreKeys(JSONArray(preKeys))
+        AsyncFunction("decryptPreKeys") { preKeys: String ->
+            stickProtocol.decryptPreKeys(parseArray(preKeys))
         }
 
         // --- reEncryptKeys ---
@@ -113,8 +113,8 @@ class StickProtocolModule : Module() {
         // The Vault ciphers (fetch-all-vault-cipher) re-sealed under the new password of the change in progress,
         // in backup format v2 with the same fresh salt as the keys. A cipher that does not open (damaged, or not a
         // cipher at all) fails the whole call: the server refuses a password change that leaves a Vault row behind.
-        AsyncFunction("reEncryptCiphers") { ciphersMap: Map<String, Any?>, currentPass: String, newPass: String ->
-            val ciphers = mapToJson(ciphersMap)
+        AsyncFunction("reEncryptCiphers") { ciphersJson: String, currentPass: String, newPass: String ->
+            val ciphers = parseObject(ciphersJson)
             val filesCipher = ciphers.optJSONArray("filesCipher") ?: JSONArray()
             val notesCipher = ciphers.optJSONArray("notesCipher") ?: JSONArray()
             val profile = ciphers.optJSONObject("profile") ?: JSONObject()
@@ -133,9 +133,10 @@ class StickProtocolModule : Module() {
         }
 
         // --- decryptDSKs ---
-        AsyncFunction("decryptDSKs") { DSKs: List<Map<String, Any?>> ->
-            for (dskMap in DSKs) {
-                val dsk = mapToJson(dskMap)
+        AsyncFunction("decryptDSKs") { DSKs: String ->
+            val dsks = parseArray(DSKs)
+            for (i in 0 until dsks.length()) {
+                val dsk = dsks.getJSONObject(i)
                 stickProtocol.initStickySession(
                     dsk.getString("senderId"),
                     dsk.getString("stickId"),
@@ -197,8 +198,8 @@ class StickProtocolModule : Module() {
         }
 
         // --- initPairwiseSession ---
-        AsyncFunction("initPairwiseSession") { bundle: Map<String, Any?> ->
-            stickProtocol.initPairwiseSession(mapToJson(bundle))
+        AsyncFunction("initPairwiseSession") { bundle: String ->
+            stickProtocol.initPairwiseSession(parseObject(bundle))
         }
 
         // --- pairwiseSessionExists ---
@@ -237,8 +238,8 @@ class StickProtocolModule : Module() {
         }
 
         // --- reinitMyStickySession ---
-        AsyncFunction("reinitMyStickySession") { userId: String, senderKey: Map<String, Any?> ->
-            stickProtocol.reinitMyStickySession(userId, mapToJson(senderKey))
+        AsyncFunction("reinitMyStickySession") { userId: String, senderKey: String ->
+            stickProtocol.reinitMyStickySession(userId, parseObject(senderKey))
         }
 
         // --- initStickySession ---
@@ -267,12 +268,12 @@ class StickProtocolModule : Module() {
         }
 
         // --- identity trust (server/IDENTITY_CHAIN.md) ---
-        AsyncFunction("trustIdentity") { userId: String, chain: List<Any?> ->
-            stickProtocol.trustIdentity(userId, listToJson(chain))
+        AsyncFunction("trustIdentity") { userId: String, chain: String ->
+            stickProtocol.trustIdentity(userId, parseArray(chain))
         }
 
-        AsyncFunction("acceptIdentity") { userId: String, chain: List<Any?> ->
-            stickProtocol.acceptIdentity(userId, listToJson(chain))
+        AsyncFunction("acceptIdentity") { userId: String, chain: String ->
+            stickProtocol.acceptIdentity(userId, parseArray(chain))
         }
 
         AsyncFunction("pendingIdentityChanges") {
@@ -289,8 +290,8 @@ class StickProtocolModule : Module() {
 
         // theirRoot: a candidate root (the start of the chain the server serves after an identity change), or null
         // for the pinned one.
-        AsyncFunction("safetyNumber") { ownChain: List<Any?>, userId: String, theirRoot: String? ->
-            stickProtocol.safetyNumber(listToJson(ownChain), userId, theirRoot)
+        AsyncFunction("safetyNumber") { ownChain: String, userId: String, theirRoot: String? ->
+            stickProtocol.safetyNumber(parseArray(ownChain), userId, theirRoot)
         }
 
         // --- decryptText ---
@@ -368,6 +369,35 @@ class StickProtocolModule : Module() {
             val result = stickProtocol.refreshIdentityKey(TimeUnit.DAYS.toMillis(30))
             result?.let { jsonToMap(it) }
         }
+    }
+
+    // --- Arguments: object and array arguments arrive as JSON text (src/StickProtocolModule.ts, toNative) ---
+    // Expo's converter for untyped values rejects a null nested inside an array or object, and the server's bundles
+    // carry such nulls (a chain's first entry has no signature, a sender key may name no PreKey). A JSON null is
+    // dropped here, so a field the server sent as null reads as absent, which is how the library treats it.
+    private fun parseObject(json: String): JSONObject = withoutNulls(JSONObject(json))
+
+    private fun parseArray(json: String): JSONArray = withoutNulls(JSONArray(json))
+
+    private fun withoutNulls(obj: JSONObject): JSONObject {
+        for (key in obj.keys().asSequence().toList()) {
+            when (val value = obj.opt(key)) {
+                null, JSONObject.NULL -> obj.remove(key)
+                is JSONObject -> withoutNulls(value)
+                is JSONArray -> withoutNulls(value)
+            }
+        }
+        return obj
+    }
+
+    private fun withoutNulls(array: JSONArray): JSONArray {
+        for (i in 0 until array.length()) {
+            when (val value = array.opt(i)) {
+                is JSONObject -> withoutNulls(value)
+                is JSONArray -> withoutNulls(value)
+            }
+        }
+        return array
     }
 
     // --- Helper: Convert JSONObject to Map ---
@@ -466,42 +496,4 @@ class StickProtocolModule : Module() {
       return file
     }
 
-
-private fun mapToJson(map: Map<String, Any?>): JSONObject {
-    val json = JSONObject()
-    map.forEach { (key, value) ->
-        when (value) {
-            is Map<*, *> -> json.put(key, mapToJson(value as Map<String, Any?>))
-            is List<*> -> json.put(key, listToJson(value as List<Any?>))
-            is Double -> {
-                if (value == value.toInt().toDouble()) {
-                    json.put(key, value.toInt())
-                } else {
-                    json.put(key, value)
-                }
-            }
-            else -> json.put(key, value)
-        }
-    }
-    return json
-}
-
-private fun listToJson(list: List<Any?>): JSONArray {
-    val json = JSONArray()
-    list.forEach { value ->
-        when (value) {
-            is Map<*, *> -> json.put(mapToJson(value as Map<String, Any?>))
-            is List<*> -> json.put(listToJson(value as List<Any?>))
-            is Double -> {
-                if (value == value.toInt().toDouble()) {
-                    json.put(value.toInt())
-                } else {
-                    json.put(value)
-                }
-            }
-            else -> json.put(value)
-        }
-    }
-    return json
-}
 }
