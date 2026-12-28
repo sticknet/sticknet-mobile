@@ -21,6 +21,7 @@ import {app} from '@/src/actions/index';
 
 import {HorizontalImageView, SmallLoading} from '@/src/components';
 import {hasNotch} from '@/src/utils/notch';
+import {getStatusBarHeight} from '@/src/utils';
 import type {IApplicationState, TUser} from '@/src/types';
 import type {CommonStackParamList} from '@/src/navigators/types';
 import {IAppActions} from '@/src/actions/app';
@@ -201,7 +202,9 @@ const s = StyleSheet.create({
     x: {
         position: 'absolute',
         right: 8,
-        top: !hasNotch() ? 8 : 12,
+        // iOS hides the status bar on this screen; Android keeps it and draws the view under it (edge to edge),
+        // so the button sits below the bar there.
+        top: Platform.OS === 'android' ? getStatusBarHeight() + 8 : !hasNotch() ? 8 : 12,
         zIndex: 1,
     },
     portraitLoading: {
