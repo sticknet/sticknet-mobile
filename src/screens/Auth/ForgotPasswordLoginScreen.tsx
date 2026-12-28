@@ -134,10 +134,7 @@ class ForgotPasswordLoginScreen extends Component<ForgotPasswordLoginScreenProps
         return (
             <TouchableWithoutFeedback onPress={() => Keyboard.dismiss()}>
                 <View style={{flex: 1, padding: 12, paddingLeft: 20}}>
-                    <ProgressModal
-                        isVisible={this.state.loadingModalVisible}
-                        text={!this.state.finishingUp ? 'Processing...' : 'Finishing up...'}
-                    />
+                    <ProgressModal isVisible={this.state.loadingModalVisible} />
                     <Animated.View style={{transform: [{translateY: this.state.headerTranslation}]}}>
                         <View style={s.circle}>
                             <KeyIcon name="key" size={40} color="#6060FF" />

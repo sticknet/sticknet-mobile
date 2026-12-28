@@ -29,6 +29,8 @@ Pod::Spec.new do |s|
     'SWIFT_COMPILATION_MODE' => 'wholemodule',
     # Ensure SQLCipher headers are preferred
     'OTHER_CFLAGS' => '$(inherited) -DSQLITE_HAS_CODEC',
+    # Swift imports YapDatabase as a Clang module: the SQLCipher options (cipherKeySpecBlock) exist only with this define.
+    'OTHER_SWIFT_FLAGS' => '$(inherited) -Xcc -DSQLITE_HAS_CODEC',
     'CLANG_ALLOW_NON_MODULAR_INCLUDES_IN_FRAMEWORK_MODULES' => 'YES',
     'HEADER_SEARCH_PATHS' => [
       '$(inherited)',
@@ -43,7 +45,6 @@ Pod::Spec.new do |s|
   s.source_files = "**/*.{h,m,mm,swift,hpp,cpp}"
     s.public_header_files = [
       "StickProtocolModule.h",
-      "DatabaseSetup.h",
       "StickProtocolLib/**/*.h"
     ]
     s.user_target_xcconfig = {

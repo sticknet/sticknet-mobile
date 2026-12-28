@@ -86,6 +86,27 @@
     return self;
 }
 
++ (BOOL)privateKey:(NSData *)privateKey matchesPublicKey:(NSData *)publicKey {
+    if (!privateKey || !publicKey || privateKey.length != 32 || publicKey.length != 33) {
+        return NO;
+    }
+    ec_private_key *private = NULL;
+    if (curve_decode_private_point(&private, privateKey.bytes, privateKey.length, NULL) < 0 || !private) {
+        return NO;
+    }
+    ec_public_key *derived = NULL;
+    ec_public_key *given = NULL;
+    BOOL matches = NO;
+    if (curve_generate_public_key(&derived, private) >= 0 && derived &&
+        curve_decode_point(&given, publicKey.bytes, publicKey.length, NULL) >= 0 && given) {
+        matches = ec_public_key_compare(derived, given) == 0;
+    }
+    if (given) { SIGNAL_UNREF(given); }
+    if (derived) { SIGNAL_UNREF(derived); }
+    SIGNAL_UNREF(private);
+    return matches;
+}
+
 + (nullable ec_public_key*)publicKeyFromData:(NSData*)data error:(NSError**)error {
     NSParameterAssert(data);
     if (!data) { return nil; }
@@ -117,7 +138,8 @@
     }
     _ec_public_key = public;
     int result = curve_decode_private_point(&_ec_private_key, privateKey.bytes, privateKey.length, NULL);
-    NSAssert(result >= 0, @"couldnt decode private key");
+    // A key that does not decode is reported through the error, not asserted: the bytes come from a decryption
+    // of server-held data and a wrong password or a damaged ciphertext must not terminate the app.
     if (result < 0 || !_ec_private_key) {
         if (error) {
             *error = ErrorFromSignalErrorCode(result);

@@ -22,6 +22,14 @@
 }
 
 
+- (nullable instancetype)initWithName:(NSString *)name keyData:(NSData *)keyData {
+    if (self = [super initWithUniqueId:name]) {
+        self.keyId = 0;
+        self.keyData = keyData;
+    }
+    return self;
+}
+
 + (NSString *)uniqueKeyForKeyId:(int32_t)keyId
 {
     return [NSString stringWithFormat:@"%d",keyId];

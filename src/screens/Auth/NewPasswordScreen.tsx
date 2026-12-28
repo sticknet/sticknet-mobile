@@ -198,10 +198,7 @@ const NewPasswordScreen = (props: Props) => {
         <TouchableWithoutFeedback onPress={() => Keyboard.dismiss()}>
             <View style={{flex: 1, padding: 12, paddingLeft: 20}}>
                 {renderModal()}
-                <ProgressModal
-                    isVisible={props.progressModalVisible}
-                    text={!props.finishingUp ? 'Processing...' : 'Finishing up...'}
-                />
+                <ProgressModal isVisible={props.progressModalVisible} />
                 <Animated.View style={{transform: [{translateY: headerTranslation}]}}>
                     <View style={s.circle}>
                         <KeyIcon name="key" size={40} color="#6060FF" />

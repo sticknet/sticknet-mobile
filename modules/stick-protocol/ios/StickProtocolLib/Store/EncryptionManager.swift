@@ -10,6 +10,8 @@ import UIKit
 
 public enum SPEncryptionError: Error {
     case unableToCreateSignalContext
+    /// No user is logged in on this device: the app-group defaults hold no user id.
+    case noUser
 }
 
 open class EncryptionManager {
@@ -33,7 +35,9 @@ open class EncryptionManager {
     }
 
     init(accessGroup: String, databaseConnection: YapDatabaseConnection) throws {
-        let userId = UserDefaults(suiteName: accessGroup)!.string(forKey: "userId")!
+        guard let userId = (UserDefaults(suiteName: accessGroup) ?? .standard).string(forKey: SPDefaultsKey.userId) else {
+            throw SPEncryptionError.noUser
+        }
         self.storage = StorageManager(userId: userId, accessGroup: accessGroup, databaseConnection: databaseConnection, delegate: nil)
         let signalStorage = SignalStorage(signalStore: self.storage)
         guard let context = SignalContext(storage: signalStorage) else {
@@ -81,12 +85,19 @@ extension EncryptionManager {
 extension EncryptionManager: StorageManagerDelegate {
 
     public func generateIdentityKeyPair() -> SPIdentity {
-        let keyHelper = self.keyHelper()!
-        let keyPair = keyHelper.generateIdentityKeyPair()!
-        return SPIdentity(userId: userId, identityKeyPair: keyPair)!
+        // The Signal store protocol returns the identity by value; the three steps below fail only when libsignal
+        // is out of memory or the context is gone, which nothing in this process can recover from.
+        guard let keyHelper = self.keyHelper(), let keyPair = keyHelper.generateIdentityKeyPair(),
+              let identity = SPIdentity(userId: userId, identityKeyPair: keyPair) else {
+            preconditionFailure("identity key pair could not be generated")
+        }
+        return identity
     }
 
     public func setActiveIdentityKeyPair(keyPair: IdentityKeyPair) -> SPIdentity {
-        return SPIdentity(userId: userId, identityKeyPair: keyPair)!
+        guard let identity = SPIdentity(userId: userId, identityKeyPair: keyPair) else {
+            preconditionFailure("identity record could not be built")
+        }
+        return identity
     }
 }

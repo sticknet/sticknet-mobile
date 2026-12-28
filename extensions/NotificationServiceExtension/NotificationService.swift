@@ -29,14 +29,19 @@ private let isDebugVariant = appBundleId.hasSuffix(".debug")
 private let serverURL = "https://www.sticknet.org"
 
 private enum SharedDatabase {
-  static let database: YapDatabase = DatabaseSetup.setupDatabase(withBundleId: appBundleId)
+  // The app has the same file open (multiProcess), keyed from the Keychain item the app created. `openExisting`
+  // never deletes a database and never encrypts a plaintext one in place (a file the app has not opened since the
+  // update is left to the app's own process, with its time and memory); when it cannot open the file, the
+  // notification falls back to its generic text.
+  static let database: YapDatabase? = try? StickProtocolDatabase.openExisting(
+    appGroup: "group." + appBundleId, keychainService: appBundleId + ".database", multiProcess: true)
 }
 
 class NotificationService: UNNotificationServiceExtension {
 
   var contentHandler: ((UNNotificationContent) -> Void)?
   var bestAttemptContent: UNMutableNotificationContent?
-  lazy var stickProtocol = SP(service: appBundleId, accessGroup: "group." + appBundleId, db: SharedDatabase.database)
+  lazy var stickProtocol: SP? = SharedDatabase.database.map { SP(service: appBundleId, accessGroup: "group." + appBundleId, db: $0) }
 
   override func didReceive(_ request: UNNotificationRequest, withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void) {
     self.contentHandler = contentHandler
@@ -49,6 +54,11 @@ class NotificationService: UNNotificationServiceExtension {
     guard let channelId = data["channel_id"] as? String, channelId != "other_channel",
           let memberId = data["member_id"] as? String,
           let stickId = data["stick_id"] as? String else {
+      contentHandler(bestAttemptContent)
+      return
+    }
+    guard let stickProtocol = stickProtocol else {
+      applyFallbackContent(bestAttemptContent)
       contentHandler(bestAttemptContent)
       return
     }
@@ -76,7 +86,7 @@ class NotificationService: UNNotificationServiceExtension {
         switch response.result {
         case .success(let value):
           let senderKey = JSON(value)["sender_key"]
-          self.stickProtocol.initStickySession(
+          stickProtocol.initStickySession(
             senderId: memberId,
             stickId: stickId,
             cipherSenderKey: senderKey["key"].string,
@@ -91,7 +101,7 @@ class NotificationService: UNNotificationServiceExtension {
   }
 
   private func applyDecryptedContent(_ content: UNMutableNotificationContent, memberId: String, stickId: String) {
-    guard let decrypted = stickProtocol.decryptText(senderId: memberId, stickId: stickId, cipher: content.body, isSticky: true) else {
+    guard let decrypted = stickProtocol?.decryptText(senderId: memberId, stickId: stickId, cipher: content.body, isSticky: true) else {
       applyFallbackContent(content)
       return
     }

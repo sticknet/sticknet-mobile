@@ -20,7 +20,6 @@ import {NavigationProp, RouteProp} from '@react-navigation/native';
 import {app} from '@/src/actions/index';
 
 import {HorizontalImageView, SmallLoading} from '@/src/components';
-import {hasNotch} from '@/src/utils/notch';
 import type {IApplicationState, TUser} from '@/src/types';
 import type {CommonStackParamList} from '@/src/navigators/types';
 import {IAppActions} from '@/src/actions/app';
@@ -150,7 +149,7 @@ class HorizontalScreen extends Component<HorizontalScreenProps, HorizontalScreen
                     <TouchableOpacity
                         style={[s.x, xStyle]}
                         onPress={this.exitHorizontal}
-                        hitSlop={{left: 40, bottom: 8}}
+                        hitSlop={{right: 40, bottom: 8}}
                         testID="x">
                         <AnimatedXIcon
                             // @ts-ignore
@@ -200,8 +199,10 @@ const s = StyleSheet.create({
     },
     x: {
         position: 'absolute',
-        right: 8,
-        top: !hasNotch() ? 8 : 12,
+        left: 8,
+        // On the line of the options button (HorizontalImageView: a 26 pt icon at top 56, so centred at 69), which
+        // also clears the Android status bar; the view draws under the bar there.
+        top: 53,
         zIndex: 1,
     },
     portraitLoading: {

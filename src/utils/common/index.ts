@@ -369,7 +369,10 @@ function isVersionLessThan(currentAppVersion: string, minViableVersion: string) 
     return false;
 }
 
-export const getAppSettings = async () => {
+/** `identityMode` is `off`, `warn` or `enforce`: what the handlers do when a contact's identity key changes. */
+export type TAppSettings = {minViableIOSVersion: string; minViableAndroidVersion: string; identityMode?: string};
+
+export const getAppSettings = async (): Promise<TAppSettings> => {
     const {data} = await axios.get(`${URL}/api/get-app-settings/`);
     const minVersion = Platform.OS === 'ios' ? data.minViableIOSVersion : data.minViableAndroidVersion;
     const appVersion = DeviceInfo.getVersion();
@@ -390,6 +393,7 @@ export const getAppSettings = async () => {
             ],
         );
     }
+    return data;
 };
 
 export const formDataToObject = (formData: any) => {

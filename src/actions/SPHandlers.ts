@@ -1,4 +1,4 @@
-import StickProtocolHandlers from 'stick-protocol-handlers';
+import StickProtocolHandlers, {IdentityChangedError} from 'stick-protocol-handlers';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {firebase} from '@react-native-firebase/database';
 import {Dispatch} from 'redux';
@@ -195,9 +195,27 @@ const data = {
     URL,
     token: globalData.token,
     axios,
+    // What to do when a contact's identity key changes without a valid chain from the key this device trusts:
+    // the server serves the mode (`identityMode`, read at start-up); `warn` until the server says `enforce`.
+    identityMode: 'warn' as const,
+    // The app registers the UI side at start-up (see HomeScreen utils); until then a change is only logged.
+    onIdentityChanged: (userId: string, status: 'changed' | 'invalid') => {
+        if (globalData.onIdentityChanged) globalData.onIdentityChanged(userId, status);
+    },
+};
+
+// The handlers call commitIdentityKeyRotation after the server activated a rotated key and ignore its outcome; a
+// device that could not activate the key is then behind the account, so the app is told and logs out.
+const protocolForHandlers = {
+    ...StickProtocol,
+    commitIdentityKeyRotation: async () => {
+        const committed = await StickProtocol.commitIdentityKeyRotation();
+        if (!committed && globalData.onRotationCommitFailed) globalData.onRotationCommitFailed();
+        return committed;
+    },
 };
 
 // @ts-ignore
 // export default stickProtocolHandlers = new MySpHandlers(StickProtocol, data);
-const stickProtocolHandlers = new MySpHandlers(StickProtocol, data);
-export {stickProtocolHandlers};
+const stickProtocolHandlers = new MySpHandlers(protocolForHandlers, data);
+export {stickProtocolHandlers, IdentityChangedError};

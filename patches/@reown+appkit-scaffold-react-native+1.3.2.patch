@@ -1,0 +1,98 @@
+diff --git a/node_modules/@reown/appkit-scaffold-react-native/lib/commonjs/modal/w3m-modal/index.js b/node_modules/@reown/appkit-scaffold-react-native/lib/commonjs/modal/w3m-modal/index.js
+index 2afcde5..8a345fa 100644
+--- a/node_modules/@reown/appkit-scaffold-react-native/lib/commonjs/modal/w3m-modal/index.js
++++ b/node_modules/@reown/appkit-scaffold-react-native/lib/commonjs/modal/w3m-modal/index.js
+@@ -6,6 +6,7 @@ Object.defineProperty(exports, "__esModule", {
+ exports.AppKit = AppKit;
+ var _valtio = require("valtio");
+ var _react = require("react");
++var _reactNativeSafeAreaContext = require("react-native-safe-area-context");
+ var _reactNative = require("react-native");
+ var _reactNativeModal = _interopRequireDefault(require("react-native-modal"));
+ var _appkitUiReactNative = require("@reown/appkit-ui-react-native");
+@@ -37,6 +38,8 @@ function AppKit() {
+   const {
+     height
+   } = (0, _reactNative.useWindowDimensions)();
++  // Edge-to-edge Android: keep the sheet's content above the system navigation bar (see src/modal/w3m-modal).
++  const bottomInset = (0, _react.useContext)(_reactNativeSafeAreaContext.SafeAreaInsetsContext)?.bottom ?? _reactNativeSafeAreaContext.initialWindowMetrics?.insets.bottom ?? 0;
+   const {
+     isLandscape
+   } = (0, _useCustomDimensions.useCustomDimensions)();
+@@ -133,7 +136,8 @@ function AppKit() {
+     testID: "w3m-modal"
+   }, /*#__PURE__*/React.createElement(_appkitUiReactNative.Card, {
+     style: [_styles.default.card, {
+-      maxHeight: isLandscape ? landScapeHeight : portraitHeight
++      maxHeight: isLandscape ? landScapeHeight : portraitHeight,
++      paddingBottom: bottomInset
+     }]
+   }, /*#__PURE__*/React.createElement(_w3mHeader.Header, null), /*#__PURE__*/React.createElement(_w3mRouter.AppKitRouter, null), /*#__PURE__*/React.createElement(_w3mSnackbar.Snackbar, null))), !!showAuth && AuthView && /*#__PURE__*/React.createElement(AuthView, null), !!showAuth && SocialView && /*#__PURE__*/React.createElement(SocialView, null)));
+ }
+diff --git a/node_modules/@reown/appkit-scaffold-react-native/lib/module/modal/w3m-modal/index.js b/node_modules/@reown/appkit-scaffold-react-native/lib/module/modal/w3m-modal/index.js
+index f93d8c6..4c1f6e6 100644
+--- a/node_modules/@reown/appkit-scaffold-react-native/lib/module/modal/w3m-modal/index.js
++++ b/node_modules/@reown/appkit-scaffold-react-native/lib/module/modal/w3m-modal/index.js
+@@ -1,6 +1,7 @@
+ import { useSnapshot } from 'valtio';
+-import { useCallback, useEffect } from 'react';
++import { useCallback, useContext, useEffect } from 'react';
+ import { useWindowDimensions, StatusBar } from 'react-native';
++import { SafeAreaInsetsContext, initialWindowMetrics } from 'react-native-safe-area-context';
+ import Modal from 'react-native-modal';
+ import { Card, ThemeProvider } from '@reown/appkit-ui-react-native';
+ import { AccountController, ApiController, ConnectionController, ConnectorController, CoreHelperUtil, EventsController, ModalController, OptionsController, RouterController, TransactionsController, ThemeController } from '@reown/appkit-core-react-native';
+@@ -30,6 +31,8 @@ export function AppKit() {
+   const {
+     height
+   } = useWindowDimensions();
++  // Edge-to-edge Android: keep the sheet's content above the system navigation bar (see src/modal/w3m-modal).
++  const bottomInset = useContext(SafeAreaInsetsContext)?.bottom ?? initialWindowMetrics?.insets.bottom ?? 0;
+   const {
+     isLandscape
+   } = useCustomDimensions();
+@@ -126,7 +129,8 @@ export function AppKit() {
+     testID: "w3m-modal"
+   }, /*#__PURE__*/React.createElement(Card, {
+     style: [styles.card, {
+-      maxHeight: isLandscape ? landScapeHeight : portraitHeight
++      maxHeight: isLandscape ? landScapeHeight : portraitHeight,
++      paddingBottom: bottomInset
+     }]
+   }, /*#__PURE__*/React.createElement(Header, null), /*#__PURE__*/React.createElement(AppKitRouter, null), /*#__PURE__*/React.createElement(Snackbar, null))), !!showAuth && AuthView && /*#__PURE__*/React.createElement(AuthView, null), !!showAuth && SocialView && /*#__PURE__*/React.createElement(SocialView, null)));
+ }
+diff --git a/node_modules/@reown/appkit-scaffold-react-native/src/modal/w3m-modal/index.tsx b/node_modules/@reown/appkit-scaffold-react-native/src/modal/w3m-modal/index.tsx
+index 6823724..3ab71e5 100644
+--- a/node_modules/@reown/appkit-scaffold-react-native/src/modal/w3m-modal/index.tsx
++++ b/node_modules/@reown/appkit-scaffold-react-native/src/modal/w3m-modal/index.tsx
+@@ -1,6 +1,7 @@
+ import { useSnapshot } from 'valtio';
+-import { useCallback, useEffect } from 'react';
++import { useCallback, useContext, useEffect } from 'react';
+ import { useWindowDimensions, StatusBar } from 'react-native';
++import { SafeAreaInsetsContext, initialWindowMetrics } from 'react-native-safe-area-context';
+ import Modal from 'react-native-modal';
+ import { Card, ThemeProvider } from '@reown/appkit-ui-react-native';
+ import {
+@@ -32,6 +33,9 @@ export function AppKit() {
+   const { caipAddress, isConnected } = useSnapshot(AccountController.state);
+   const { themeMode, themeVariables } = useSnapshot(ThemeController.state);
+   const { height } = useWindowDimensions();
++  // Android draws edge to edge, so the sheet would sit under the system navigation bar: its content is kept above
++  // the bottom inset. The sheet may be rendered outside a SafeAreaProvider, so the start-up metrics are the fallback.
++  const bottomInset = useContext(SafeAreaInsetsContext)?.bottom ?? initialWindowMetrics?.insets.bottom ?? 0;
+   const { isLandscape } = useCustomDimensions();
+   const portraitHeight = height - 80;
+   const landScapeHeight = height * 0.95 - (StatusBar.currentHeight ?? 0);
+@@ -140,7 +144,10 @@ export function AppKit() {
+           testID="w3m-modal"
+         >
+           <Card
+-            style={[styles.card, { maxHeight: isLandscape ? landScapeHeight : portraitHeight }]}
++            style={[
++              styles.card,
++              { maxHeight: isLandscape ? landScapeHeight : portraitHeight, paddingBottom: bottomInset }
++            ]}
+           >
+             <Header />
+             <AppKitRouter />

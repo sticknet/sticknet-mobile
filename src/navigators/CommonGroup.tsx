@@ -20,6 +20,7 @@ import {
     MutualConnectionsScreen,
     MutualGroupsScreen,
     OtherProfileScreen,
+    SafetyNumberScreen,
     SearchScreen,
     SelectTargetsScreen,
     SentConnectionRequestsScreen,
@@ -87,6 +88,16 @@ const CommonGroup: FC = () => {
                 options={({navigation}) => ({
                     headerTitle: () => <Title title="Search" />,
                     headerLeft: () => <Back onPress={() => navigation.goBack()} />,
+                    headerBackVisible: false,
+                    headerTitleAlign: 'center',
+                })}
+            />
+            <Stack.Screen
+                name="SafetyNumber"
+                component={SafetyNumberScreen}
+                options={({navigation}) => ({
+                    headerTitle: () => <Title title="Security code" />,
+                    headerLeft: () => <Back onPress={() => navigation.goBack()} color={colors.black} />,
                     headerBackVisible: false,
                     headerTitleAlign: 'center',
                 })}

@@ -47,6 +47,24 @@
     return self;
 }
 
+- (nullable NSData*)remoteIdentityKey {
+    session_record *record = NULL;
+    int result = signal_protocol_session_load_session(_context.storage.storeContext, &record, _address.address);
+    if (result < 0 || !record) { return nil; }
+    NSData *serialized = nil;
+    session_state *state = session_record_get_state(record);
+    ec_public_key *remote = state ? session_state_get_remote_identity_key(state) : NULL;
+    if (remote) {
+        signal_buffer *buffer = NULL;
+        if (ec_public_key_serialize(&buffer, remote) >= 0 && buffer) {
+            serialized = [NSData dataWithBytes:signal_buffer_data(buffer) length:signal_buffer_len(buffer)];
+            signal_buffer_free(buffer);
+        }
+    }
+    SIGNAL_UNREF(record);
+    return serialized;
+}
+
 - (nullable SignalCiphertext*)encryptData:(NSData*)data error:(NSError**)error {
     NSParameterAssert(data);
     if (!data) {

@@ -15,7 +15,7 @@ import {
     startMessageKeys,
     stickySessionSteps,
 } from '@/src/actions/globalVariables';
-import {stickProtocolHandlers as SPH} from '@/src/actions/SPHandlers';
+import {stickProtocolHandlers as SPH, IdentityChangedError} from '@/src/actions/SPHandlers';
 import {firebaseRef, URL} from '@/src/actions/URL';
 import {
     app,
@@ -291,12 +291,15 @@ export function fetchOlderMessages({target, user, callback}: TFetchOlderMessages
 }
 
 export async function initOneToOne(target: TTarget | TParty, user: TUser) {
-    await database.ref(`rooms/${target.roomId}/creator`).update({[user.id]: user.id});
-    await database.ref(`rooms/${target.roomId}/id`).set(target.roomId);
-    await database.ref(`rooms/${target.roomId}/admins`).update({[user.id]: user.id});
-    await database.ref(`rooms/${target.roomId}/members`).update({[user.id]: user.id});
-    await database.ref(`rooms/${target.roomId}/members`).update({[target.id]: target.id});
-    await database.ref(`rooms/${target.roomId}/auto-join`).set(false);
+    // One multi-path write: the same six values, one round trip instead of six (registration waits for this).
+    await database.ref(`rooms/${target.roomId}`).update({
+        [`creator/${user.id}`]: user.id,
+        id: target.roomId,
+        [`admins/${user.id}`]: user.id,
+        [`members/${user.id}`]: user.id,
+        [`members/${target.id}`]: target.id,
+        'auto-join': false,
+    });
 }
 
 type TConnectOneToOneParams = {target: TParty; user: TUser};
@@ -413,9 +416,20 @@ export function sendMessage(params: SendMessageParams) {
         let partyId: string;
 
         if (!stickySessionSteps[target.id] || stickySessionSteps[target.id].chainStep >= 300) {
-            const res = isGroup
-                ? await SPH.getStickId([target as TGroup], [], false, 'group')
-                : await SPH.getStickId([], [target as TUser], false, 'multi');
+            let res;
+            try {
+                res = isGroup
+                    ? await SPH.getStickId([target as TGroup], [], false, 'group')
+                    : await SPH.getStickId([], [target as TUser], false, 'multi');
+            } catch (error) {
+                // In identity mode `enforce` the handlers refuse to seal keys to a member whose identity key
+                // changed until the user accepts it; the identity modal is already up. Nothing is sent.
+                if (error instanceof IdentityChangedError) {
+                    if (isFromVault) dispatch({type: progress.UPDATED});
+                    return;
+                }
+                throw error;
+            }
             stickId = res.stickId;
             partyId = res.partyId;
             stickySessionSteps[target.id] = res;

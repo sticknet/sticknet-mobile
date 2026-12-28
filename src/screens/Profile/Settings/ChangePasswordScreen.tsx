@@ -134,16 +134,7 @@ class ChangePassword extends Component<ChangePasswordProps, ChangePasswordState>
                     onPress={() => this.props.navigation.navigate({name: 'RecoverPassword', merge: true})}>
                     Forgot password?
                 </Text>
-                <ProgressModal
-                    isVisible={this.props.modalVisible}
-                    text={
-                        this.props.reEncryptingCiphers
-                            ? 'Preparing...'
-                            : !this.props.finishingUp
-                            ? 'Processing...'
-                            : 'Finishing up...'
-                    }
-                />
+                <ProgressModal isVisible={this.props.modalVisible} />
                 {this.renderModal()}
             </View>
         );

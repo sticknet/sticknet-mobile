@@ -1,8 +1,8 @@
 import React, {FC} from 'react';
 import {connect, ConnectedProps} from 'react-redux';
-import {FlatList, Platform} from 'react-native';
+import {FlatList} from 'react-native';
 import {NavigationProp, useNavigation} from '@react-navigation/native';
-import {keepLocalCopy, pick} from '@react-native-documents/picker';
+import {pickLocalFiles} from '@/src/utils/pickLocalFiles';
 import BottomModal from '@/src/components/Modals/BottomModal';
 import Icon from '@/src/components/Icons/Icon';
 import SettingsItem from '@/src/components/SettingsItem';
@@ -26,22 +26,9 @@ const ComposerModal: FC<Props> = (props) => {
 
     const uploadFiles = async () => {
         props.selectTargets({groups: isGroup ? [props.target] : [], connections: isGroup ? [] : [props.target]});
-        const response = await pick({copyTo: 'documentDirectory', allowMultiSelection: true});
+        const response = await pickLocalFiles();
         props.closeModal('composer');
-        response.forEach(async (item) => {
-            if (Platform.OS === 'android') {
-                const [localItem] = await keepLocalCopy({
-                    files: [
-                        {
-                            uri: item.uri,
-                            fileName: item.name ?? 'item',
-                        },
-                    ],
-                    destination: 'documentDirectory',
-                })
-                item.uri = localItem.localUri;
-            }
-        });
+        if (response.length === 0) return;
         props.sendMessage({
             assets: response,
             user,

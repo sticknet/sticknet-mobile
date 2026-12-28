@@ -42,17 +42,60 @@ class StickProtocolModule : Module() {
         }
 
         // --- reInitialize ---
-        AsyncFunction("reInitialize") { bundle: Map<String, Any?>, password: String, userId: String ->
-            stickProtocol.reInitialize(mapToJson(bundle), password, userId) { event ->
+        // False means the login failed: a wrong password, a malformed bundle or a row the server altered. The
+        // device is left as it was (or reset after a storage failure); nothing partial is kept.
+        AsyncFunction("reInitialize") { bundle: String, password: String, userId: String ->
+            stickProtocol.reInitialize(parseObject(bundle), password, userId) { event ->
               val progress = event.getInt("progress")
               val total = event.getInt("total")
               sendEvent("KeysProgress", mapOf("progress" to progress, "total" to total))
             }
         }
 
+        // --- key backup format v2 ---
+        // Whether the last login returned a key in backup format v1, so upgradeKeyCiphers should run.
+        AsyncFunction("needsBackupUpgrade") {
+            stickProtocol.needsBackupUpgrade()
+        }
+
+        // The login bundle re-sealed in v2 under the account's one backup salt, for /api/upgrade-key-ciphers/.
+        AsyncFunction("upgradeKeyCiphers") { bundle: String, password: String ->
+            jsonToMap(stickProtocol.upgradeKeyCiphers(parseObject(bundle), password) { event ->
+                sendEvent("KeysProgress", mapOf("progress" to event.getInt("progress"), "total" to event.getInt("total")))
+            })
+        }
+
+        // To be called once the server accepted the upgrade.
+        AsyncFunction("backupUpgradeDone") {
+            stickProtocol.backupUpgradeDone()
+        }
+
+        // Derives and caches the account's key encryption key, so the first Vault or key operation does not wait.
+        AsyncFunction("unlock") {
+            stickProtocol.unlock()
+        }
+
+        // --- password change ---
+        // The server's full key bundle (fetch-key-bundle) re-sealed under the new password with a fresh backup
+        // salt. Nothing is in force until commitPasswordChange.
+        AsyncFunction("reEncryptKeyBundle") { bundle: String, currentPassword: String, newPassword: String ->
+            jsonToMap(stickProtocol.reEncryptKeys(parseObject(bundle), currentPassword, newPassword) { event ->
+                sendEvent("KeysProgress", mapOf("progress" to event.getInt("progress"), "total" to event.getInt("total")))
+            })
+        }
+
+        // The server accepted the change: the new password becomes the stored one and the fresh salt the account's.
+        AsyncFunction("commitPasswordChange") { newPassword: String ->
+            stickProtocol.commitPasswordChange(newPassword)
+        }
+
+        AsyncFunction("abandonPasswordChange") {
+            stickProtocol.abandonPasswordChange()
+        }
+
         // --- decryptPreKeys ---
-        AsyncFunction("decryptPreKeys") { preKeys: List<Any?> ->
-            stickProtocol.decryptPreKeys(JSONArray(preKeys))
+        AsyncFunction("decryptPreKeys") { preKeys: String ->
+            stickProtocol.decryptPreKeys(parseArray(preKeys))
         }
 
         // --- reEncryptKeys ---
@@ -67,33 +110,33 @@ class StickProtocolModule : Module() {
         }
 
         // --- reEncryptCiphers ---
-        AsyncFunction("reEncryptCiphers") { ciphersMap: Map<String, Any?>, currentPass: String, newPass: String ->
-            val ciphers = mapToJson(ciphersMap)
-            val filesCipher = ciphers.getJSONArray("filesCipher")
-            val notesCipher = ciphers.getJSONArray("notesCipher")
-            val profile = ciphers.getJSONObject("profile")
+        // The Vault ciphers (fetch-all-vault-cipher) re-sealed under the new password of the change in progress,
+        // in backup format v2 with the same fresh salt as the keys. A cipher that does not open (damaged, or not a
+        // cipher at all) fails the whole call: the server refuses a password change that leaves a Vault row behind.
+        AsyncFunction("reEncryptCiphers") { ciphersJson: String, currentPass: String, newPass: String ->
+            val ciphers = parseObject(ciphersJson)
+            val filesCipher = ciphers.optJSONArray("filesCipher") ?: JSONArray()
+            val notesCipher = ciphers.optJSONArray("notesCipher") ?: JSONArray()
+            val profile = ciphers.optJSONObject("profile") ?: JSONObject()
 
             for (i in 0 until filesCipher.length()) {
                 val file = filesCipher.getJSONObject(i)
-                file.put("cipher", reEncryptCipher(file.getString("cipher"), currentPass, newPass))
-                if (file.has("previewCipher")) {
-                    file.put("previewCipher", reEncryptCipher(file.getString("previewCipher"), currentPass, newPass))
-                }
+                storedCipher(file, "cipher")?.let { file.put("cipher", reEncryptCipher(it, currentPass, newPass)) }
+                storedCipher(file, "previewCipher")?.let { file.put("previewCipher", reEncryptCipher(it, currentPass, newPass)) }
             }
             for (i in 0 until notesCipher.length()) {
                 val note = notesCipher.getJSONObject(i)
-                note.put("cipher", reEncryptCipher(note.getString("cipher"), currentPass, newPass))
+                storedCipher(note, "cipher")?.let { note.put("cipher", reEncryptCipher(it, currentPass, newPass)) }
             }
-            if (profile.has("profilePictureCipher")) {
-                profile.put("profilePictureCipher", reEncryptCipher(profile.getString("profilePictureCipher"), currentPass, newPass))
-            }
+            storedCipher(profile, "profilePictureCipher")?.let { profile.put("profilePictureCipher", reEncryptCipher(it, currentPass, newPass)) }
             jsonToMap(ciphers)
         }
 
         // --- decryptDSKs ---
-        AsyncFunction("decryptDSKs") { DSKs: List<Map<String, Any?>> ->
-            for (dskMap in DSKs) {
-                val dsk = mapToJson(dskMap)
+        AsyncFunction("decryptDSKs") { DSKs: String ->
+            val dsks = parseArray(DSKs)
+            for (i in 0 until dsks.length()) {
+                val dsk = dsks.getJSONObject(i)
                 stickProtocol.initStickySession(
                     dsk.getString("senderId"),
                     dsk.getString("stickId"),
@@ -155,8 +198,8 @@ class StickProtocolModule : Module() {
         }
 
         // --- initPairwiseSession ---
-        AsyncFunction("initPairwiseSession") { bundle: Map<String, Any?> ->
-            stickProtocol.initPairwiseSession(mapToJson(bundle))
+        AsyncFunction("initPairwiseSession") { bundle: String ->
+            stickProtocol.initPairwiseSession(parseObject(bundle))
         }
 
         // --- pairwiseSessionExists ---
@@ -195,8 +238,8 @@ class StickProtocolModule : Module() {
         }
 
         // --- reinitMyStickySession ---
-        AsyncFunction("reinitMyStickySession") { userId: String, senderKey: Map<String, Any?> ->
-            stickProtocol.reinitMyStickySession(userId, mapToJson(senderKey))
+        AsyncFunction("reinitMyStickySession") { userId: String, senderKey: String ->
+            stickProtocol.reinitMyStickySession(userId, parseObject(senderKey))
         }
 
         // --- initStickySession ---
@@ -205,8 +248,50 @@ class StickProtocolModule : Module() {
         }
 
         // --- initStandardGroupSession ---
-        AsyncFunction("initStandardGroupSession") { senderId: String, chatId: String, cipherSenderKey: String ->
-            stickProtocol.initStandardGroupSession(senderId, chatId, cipherSenderKey)
+        // identityKeyId: the identity key the sender sealed the key to (the server's identityKeyIds), or null for
+        // the active one.
+        AsyncFunction("initStandardGroupSession") { senderId: String, chatId: String, cipherSenderKey: String, identityKeyId: Int? ->
+            stickProtocol.initStandardGroupSession(senderId, chatId, cipherSenderKey, identityKeyId)
+        }
+
+        // --- getRemoteIdentityKey ---
+        // The identity public key the pairwise session with oneTimeId was built against, base64, or null.
+        AsyncFunction("getRemoteIdentityKey") { oneTimeId: String ->
+            stickProtocol.getRemoteIdentityKey(oneTimeId)
+        }
+
+        // --- commitIdentityKeyRotation ---
+        // Activates the identity key and signed prekey the last refreshIdentityKey prepared, once the server accepted
+        // them. False when there is nothing to activate or it could not be loaded.
+        AsyncFunction("commitIdentityKeyRotation") {
+            stickProtocol.commitIdentityKeyRotation()
+        }
+
+        // --- identity trust (server/IDENTITY_CHAIN.md) ---
+        AsyncFunction("trustIdentity") { userId: String, chain: String ->
+            stickProtocol.trustIdentity(userId, parseArray(chain))
+        }
+
+        AsyncFunction("acceptIdentity") { userId: String, chain: String ->
+            stickProtocol.acceptIdentity(userId, parseArray(chain))
+        }
+
+        AsyncFunction("pendingIdentityChanges") {
+            jsonToList(stickProtocol.pendingIdentityChanges())
+        }
+
+        AsyncFunction("trustedIdentity") { userId: String ->
+            stickProtocol.trustedIdentity(userId)?.let { jsonToMap(it) }
+        }
+
+        AsyncFunction("setIdentityVerified") { userId: String, verified: Boolean ->
+            stickProtocol.setIdentityVerified(userId, verified)
+        }
+
+        // theirRoot: a candidate root (the start of the chain the server serves after an identity change), or null
+        // for the pinned one.
+        AsyncFunction("safetyNumber") { ownChain: String, userId: String, theirRoot: String? ->
+            stickProtocol.safetyNumber(parseArray(ownChain), userId, theirRoot)
         }
 
         // --- decryptText ---
@@ -225,72 +310,52 @@ class StickProtocolModule : Module() {
         }
 
         // --- encryptFile ---
+        // A content:// source is copied into the app's private cache for the encryptor and deleted afterwards.
         AsyncFunction("encryptFile") { senderId: String, stickId: String, filePath: String, isSticky: Boolean, type: String ->
-            val uriString = if (filePath.startsWith("content://")) {
-                val localFile: File = getLocalUri(context, filePath, type)
-                Uri.fromFile(localFile).toString().substring(7)
-            } else {
-                filePath
-            }
-            jsonToMap(stickProtocol.encryptFile(senderId, stickId, uriString, isSticky))
+            withLocalCopy(filePath, type) { path -> jsonToMap(stickProtocol.encryptFile(senderId, stickId, path, isSticky)) }
         }
 
+        // --- Vault: the file secret and the note text are sealed with the library's encryptData (backup format v2,
+        // bound to the account and the purpose "vault"); stored as cipher ∥ salt, the salt's 44 base64 characters
+        // last, as always. decryptData reads v2 and, for ciphers written before this version, v1.
         // --- encryptFileVault ---
         AsyncFunction("encryptFileVault") { filePath: String, type: String ->
-            val uriString = if (filePath.startsWith("content://")) {
-                val localFile: File = getLocalUri(context, filePath, type)
-                Uri.fromFile(localFile).toString().substring(7)
-            } else {
-                filePath
+            withLocalCopy(filePath, type) { path ->
+                val response = stickProtocol.encryptBlob(path)
+                val secret = response["secret"] ?: return@withLocalCopy null
+                val sealed = stickProtocol.encryptData(secret.toByteArray(Charsets.UTF_8), VAULT_PURPOSE)
+                val map = JSONObject()
+                map.put("uri", response["uri"])
+                map.put("cipher", (sealed["cipher"] ?: "") + (sealed["salt"] ?: ""))
+                jsonToMap(map)
             }
-            val response = stickProtocol.encryptBlob(uriString)
-            val userId = context.getSharedPreferences(context.packageName + "_preferences", android.content.Context.MODE_PRIVATE).getString("userId", "") ?: ""
-            val encrypted = stickProtocol.pbEncrypt(response["secret"]?.toByteArray(), stickProtocol.recoverPassword(userId))
-            val map = JSONObject()
-            map.put("uri", response["uri"])
-            map.put("cipher", (encrypted["cipher"] ?: "") + (encrypted["salt"] ?: ""))
-            jsonToMap(map)
         }
 
         // --- encryptTextVault ---
         AsyncFunction("encryptTextVault") { text: String ->
-            val userId = context.getSharedPreferences(context.packageName + "_preferences", android.content.Context.MODE_PRIVATE).getString("userId", "") ?: ""
-            val encrypted = stickProtocol.pbEncrypt(text.toByteArray(), stickProtocol.recoverPassword(userId))
-            (encrypted["cipher"] ?: "") + (encrypted["salt"] ?: "")
+            val sealed = stickProtocol.encryptData(text.toByteArray(Charsets.UTF_8), VAULT_PURPOSE)
+            (sealed["cipher"] ?: "") + (sealed["salt"] ?: "")
         }
 
         // --- decryptFileVault ---
         AsyncFunction("decryptFileVault") { filePath: String, cipher: String, size: Int, outputPath: String ->
-            if (cipher.length < 44) return@AsyncFunction null
-            val encryptedSecret = cipher.substring(0, cipher.length - 44)
-            val salt = cipher.substring(cipher.length - 44)
-            val userId = context.getSharedPreferences(context.packageName + "_preferences", android.content.Context.MODE_PRIVATE).getString("userId", "") ?: ""
-            val secret = stickProtocol.pbDecrypt(encryptedSecret, salt, stickProtocol.recoverPassword(userId))
-            if (secret != null) {
-                stickProtocol.decryptBlob(filePath, String(secret, Charsets.UTF_8), outputPath)
-            } else {
-                null
-            }
+            val secret = openVaultCipher(cipher) ?: return@AsyncFunction null
+            stickProtocol.decryptBlob(filePath, String(secret, Charsets.UTF_8), outputPath, size.toLong())
         }
 
         // --- decryptTextVault ---
         AsyncFunction("decryptTextVault") { cipher: String ->
-            if (cipher.length < 44) return@AsyncFunction ""
-            val encryptedSecret = cipher.substring(0, cipher.length - 44)
-            val salt = cipher.substring(cipher.length - 44)
-            val userId = context.getSharedPreferences(context.packageName + "_preferences", android.content.Context.MODE_PRIVATE).getString("userId", "") ?: ""
-            val secret = stickProtocol.pbDecrypt(encryptedSecret, salt, stickProtocol.recoverPassword(userId))
-            secret?.let { String(it, Charsets.UTF_8) } ?: ""
+            openVaultCipher(cipher)?.let { String(it, Charsets.UTF_8) } ?: ""
         }
 
         // --- decryptFilePairwise ---
         AsyncFunction("decryptFilePairwise") { senderId: String, filePath: String, cipher: String, size: Int, outputPath: String ->
-            stickProtocol.decryptFilePairwise(senderId, filePath, cipher, outputPath)
+            stickProtocol.decryptFilePairwise(senderId, filePath, cipher, outputPath, size.toLong())
         }
 
         // --- decryptFile ---
         AsyncFunction("decryptFile") { senderId: String, stickId: String, filePath: String, cipher: String, size: Int, outputPath: String, isSticky: Boolean ->
-            stickProtocol.decryptFile(senderId, stickId, filePath, cipher, outputPath, isSticky)
+            stickProtocol.decryptFile(senderId, stickId, filePath, cipher, outputPath, isSticky, size.toLong())
         }
 
         // --- refreshSignedPreKey ---
@@ -304,6 +369,35 @@ class StickProtocolModule : Module() {
             val result = stickProtocol.refreshIdentityKey(TimeUnit.DAYS.toMillis(30))
             result?.let { jsonToMap(it) }
         }
+    }
+
+    // --- Arguments: object and array arguments arrive as JSON text (src/StickProtocolModule.ts, toNative) ---
+    // Expo's converter for untyped values rejects a null nested inside an array or object, and the server's bundles
+    // carry such nulls (a chain's first entry has no signature, a sender key may name no PreKey). A JSON null is
+    // dropped here, so a field the server sent as null reads as absent, which is how the library treats it.
+    private fun parseObject(json: String): JSONObject = withoutNulls(JSONObject(json))
+
+    private fun parseArray(json: String): JSONArray = withoutNulls(JSONArray(json))
+
+    private fun withoutNulls(obj: JSONObject): JSONObject {
+        for (key in obj.keys().asSequence().toList()) {
+            when (val value = obj.opt(key)) {
+                null, JSONObject.NULL -> obj.remove(key)
+                is JSONObject -> withoutNulls(value)
+                is JSONArray -> withoutNulls(value)
+            }
+        }
+        return obj
+    }
+
+    private fun withoutNulls(array: JSONArray): JSONArray {
+        for (i in 0 until array.length()) {
+            when (val value = array.opt(i)) {
+                is JSONObject -> withoutNulls(value)
+                is JSONArray -> withoutNulls(value)
+            }
+        }
+        return array
     }
 
     // --- Helper: Convert JSONObject to Map ---
@@ -338,14 +432,45 @@ class StickProtocolModule : Module() {
         return list
     }
 
-    // --- Helper: Re-encrypt cipher with new password ---
-    private fun reEncryptCipher(cipher: String, currentPass: String, newPass: String): String {
-        if (cipher.length < 44) return ""
-        val encryptedSecret = cipher.substring(0, cipher.length - 44)
-        val salt = cipher.substring(cipher.length - 44)
-        val secret = stickProtocol.pbDecrypt(encryptedSecret, salt, currentPass)
-        val encrypted = stickProtocol.pbEncrypt(secret, newPass)
-        return (encrypted["cipher"] ?: "") + (encrypted["salt"] ?: "")
+    /** The purpose every Vault cipher (file secrets, previews, notes, the profile picture's own copy) is bound to. */
+    private val VAULT_PURPOSE = "vault"
+
+    /** A Vault row's cipher when it holds one: absent, null and empty are stored shapes that need no re-sealing. */
+    private fun storedCipher(row: JSONObject, key: String): String? {
+        if (!row.has(key) || row.isNull(key)) return null
+        val value = row.opt(key) as? String ?: return null
+        return value.ifEmpty { null }
+    }
+
+    /** Splits a stored Vault cipher (cipher ∥ 44-character salt) and opens it in whichever format it is in. */
+    private fun openVaultCipher(stored: String): ByteArray? {
+        if (stored.length <= 44) return null
+        val cipher = stored.substring(0, stored.length - 44)
+        val salt = stored.substring(stored.length - 44)
+        return try { stickProtocol.decryptData(cipher, salt, VAULT_PURPOSE) } catch (e: Exception) { null }
+    }
+
+    // --- Helper: Re-seal a Vault cipher under the new password of the change in progress ---
+    private fun reEncryptCipher(stored: String, currentPass: String, newPass: String): String {
+        if (stored.length <= 44) throw IllegalArgumentException("vault cipher too short")
+        val cipher = stored.substring(0, stored.length - 44)
+        val salt = stored.substring(stored.length - 44)
+        val sealed = stickProtocol.reEncryptData(cipher, salt, VAULT_PURPOSE, currentPass, newPass)
+        return (sealed["cipher"] ?: "") + (sealed["salt"] ?: "")
+    }
+
+    /**
+     * Runs `block` with a plain path for `filePath`: the path itself, or for a content:// URI a copy in the app's
+     * private cache that is deleted when the block returns, however it returns.
+     */
+    private fun <T> withLocalCopy(filePath: String, type: String, block: (String) -> T): T {
+        if (!filePath.startsWith("content://")) return block(filePath)
+        val localFile = getLocalUri(context, filePath, type)
+        try {
+            return block(localFile.absolutePath)
+        } finally {
+            localFile.delete()
+        }
     }
 
     fun copy(inputStream: InputStream, outputStream: OutputStream) {
@@ -359,52 +484,16 @@ class StickProtocolModule : Module() {
     // Copies the bytes behind a content:// URI into a cache file so the encryptor can read a plain path.
     // Must copy the real bytes for every media type: an earlier version substituted a 96x96 thumbnail for
     // videos, so the uploaded "video" was a tiny PNG and playback failed on the receiving side.
+    // The copy goes to the app's private cache (not the external cache other apps can read) under a name of its
+    // own, and withLocalCopy deletes it as soon as the encryptor is done with it.
     fun getLocalUri(context: android.content.Context, path: String, @Suppress("UNUSED_PARAMETER") type: String): File {
       val uri = Uri.parse(path)
-      val dir = context.externalCacheDir ?: context.cacheDir
-      val file = File(dir, uri.lastPathSegment?.replace('/', '_') ?: "temp-${UUID.randomUUID()}")
+      val dir = File(context.cacheDir, "stick-protocol").apply { mkdirs() }
+      val file = File(dir, "${UUID.randomUUID()}-${uri.lastPathSegment?.substringAfterLast('/') ?: "media"}")
       val inputStream = context.contentResolver.openInputStream(uri)
           ?: throw Exception("Cannot open content URI: $path")
       inputStream.use { input -> FileOutputStream(file).use { output -> copy(input, output) } }
       return file
     }
 
-
-private fun mapToJson(map: Map<String, Any?>): JSONObject {
-    val json = JSONObject()
-    map.forEach { (key, value) ->
-        when (value) {
-            is Map<*, *> -> json.put(key, mapToJson(value as Map<String, Any?>))
-            is List<*> -> json.put(key, listToJson(value as List<Any?>))
-            is Double -> {
-                if (value == value.toInt().toDouble()) {
-                    json.put(key, value.toInt())
-                } else {
-                    json.put(key, value)
-                }
-            }
-            else -> json.put(key, value)
-        }
-    }
-    return json
-}
-
-private fun listToJson(list: List<Any?>): JSONArray {
-    val json = JSONArray()
-    list.forEach { value ->
-        when (value) {
-            is Map<*, *> -> json.put(mapToJson(value as Map<String, Any?>))
-            is List<*> -> json.put(listToJson(value as List<Any?>))
-            is Double -> {
-                if (value == value.toInt().toDouble()) {
-                    json.put(value.toInt())
-                } else {
-                    json.put(value)
-                }
-            }
-            else -> json.put(value)
-        }
-    }
-    return json
-}
 }

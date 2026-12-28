@@ -1,4 +1,5 @@
 import Keychain from '@sticknet/react-native-keychain';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {Alert, Platform} from 'react-native';
 import DeviceInfo from 'react-native-device-info';
 import {firebase} from '@react-native-firebase/database';
@@ -26,6 +27,7 @@ import registerForNotifications from '@/src/actions/notifications/registerForNot
 import channels from '@/src/actions/notifications/notificationChannels';
 import CommonNative from '@/modules/common-native';
 import {joinedGroupProcessing} from '@/src/actions/groups';
+import {applyStoredIdentityMode} from '@/src/actions/auth';
 import {TGroup, TGroupRequest, TPreKey, TUser} from '@/src/types';
 
 const bundleId = DeviceInfo.getBundleId();
@@ -62,16 +64,27 @@ export function dispatchAppState({appCurrentState}: TDispatchAppStateParams) {
 }
 
 type TDecryptPreKeysParams = {keys: TPreKey[]};
+/** How many of the remaining PreKeys one native call decrypts before other native calls get a turn. */
+const PRE_KEY_BATCH = 10;
+
+/**
+ * Decrypts the PreKeys a login left for later (the ones no sender key refers to). Every native call of the
+ * protocol module runs on one serial queue, so one call over hundreds of keys would hold up every message and
+ * file decryption for its whole duration; the keys are taken in small batches with the queue released in between.
+ * Started from the home screen, once the login is over.
+ */
 export function decryptPreKeys({keys}: TDecryptPreKeysParams) {
-    return function (dispatch: Dispatch) {
-        StickProtocol.decryptPreKeys(keys).then(() => {
-            dispatch({type: app.INIT_COMPLETE});
-        });
+    return async function (dispatch: Dispatch) {
+        for (let start = 0; start < keys.length; start += PRE_KEY_BATCH) {
+            await StickProtocol.decryptPreKeys(keys.slice(start, start + PRE_KEY_BATCH));
+            await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+        dispatch({type: app.INIT_COMPLETE});
     };
 }
 
-type TSetUpSPHParams = {userId: string};
-export function setUpSPH({userId}: TSetUpSPHParams) {
+type TSetUpSPHParams = {userId: string; oneTimeId?: string};
+export function setUpSPH({userId, oneTimeId}: TSetUpSPHParams) {
     return async function () {
         let {token} = globalData;
         if (!token) {
@@ -79,7 +92,13 @@ export function setUpSPH({userId}: TSetUpSPHParams) {
             token = `Token ${password}`;
             globalData.token = token;
         }
-        await SPH.setUp(token, userId);
+        // The one-time id addresses this device's standard sessions; the handlers need it to seal standard keys.
+        const storedOneTimeId = oneTimeId || (await AsyncStorage.getItem('@oneTimeId')) || globalData.userOneTimeId;
+        await SPH.setUp(token, userId, storedOneTimeId);
+        // The last identity mode the server served, before any session is built this start-up.
+        await applyStoredIdentityMode();
+        // The account's key encryption key is derived once here, so the first Vault or key operation does not wait.
+        StickProtocol.unlock().catch(() => {});
     };
 }
 

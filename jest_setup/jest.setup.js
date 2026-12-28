@@ -322,6 +322,45 @@ jest.mock('@sticknet/react-native-keychain', () => ({
     resetGenericPassword: jest.fn(() => Promise.resolve(null)),
 }));
 
+jest.mock('react-native-config', () => ({TESTING: '0'}));
+
+// The Stick protocol Expo module: the JS wrapper requires a native module that does not exist under jest, so the
+// whole module is replaced by the mock object (jest_setup/__mocks__/StickProtocol.js) the tests spy on.
+// The other Expo modules of the app, likewise without a native side under jest.
+jest.mock('../modules/common-native', () => ({
+    __esModule: true,
+    default: {
+        flipImage: jest.fn((uri) => Promise.resolve(uri)),
+        rotateImage: jest.fn((uri) => Promise.resolve(uri)),
+        getVideoThumbnail: jest.fn(() => Promise.resolve('thumb')),
+        getSizeAndResize: jest.fn(() => Promise.resolve({})),
+        generateSecureRandom: jest.fn(() => Promise.resolve('random')),
+        generateUUID: jest.fn(() => Promise.resolve('00000000-0000-4000-8000-000000000000')),
+        hash: jest.fn((text) => Promise.resolve(`hash-${text}`)),
+        hashArray: jest.fn((items) => Promise.resolve(items)),
+        encryptPassword: jest.fn(() => Promise.resolve({})),
+        getPhotosCount: jest.fn(() => Promise.resolve(0)),
+        getPhotoByDate: jest.fn(() => Promise.resolve('')),
+        fetchSmartAlbums: jest.fn(() => Promise.resolve([])),
+        getSmartPhotos: jest.fn(() => Promise.resolve({})),
+        oneTapSavePassword: jest.fn(() => Promise.resolve()),
+        oneTapRecoverPassword: jest.fn(() => Promise.resolve(null)),
+        classifyImage: jest.fn(() => Promise.resolve([])),
+        classifyImages: jest.fn(() => Promise.resolve({})),
+        saveFile: jest.fn(() => Promise.resolve(true)),
+    },
+}));
+jest.mock('../modules/share-receiver', () => ({
+    __esModule: true,
+    default: {readSharedItems: jest.fn(() => Promise.resolve(null)), clearSharedItems: jest.fn(() => Promise.resolve())},
+}));
+
+jest.mock('../modules/stick-protocol', () => {
+    const {NativeModules} = require('react-native');
+    require('./__mocks__/StickProtocol.js');
+    return {__esModule: true, default: NativeModules.StickProtocol};
+});
+
 jest.mock('react-native-device-info', () => {
     return {
         getVersion: () => 4,
@@ -400,8 +439,9 @@ jest.mock('react-native-permissions', () => {
 });
 
 jest.mock('stick-protocol-handlers', () => {
-    return (sp) => ({
-        StickProtocol: sp,
+    // The app subclasses the handlers, so the mock is a class; its methods are instance properties, which shadow
+    // the subclass's own, as the plain object did before.
+    const methods = () => ({
         getStickId: () => ({
             stickId: 'mock-stick-id',
             groupsIds: [require('../src/actions/test_data/state.json').auth.user.groupsIds[0]],
@@ -419,6 +459,10 @@ jest.mock('stick-protocol-handlers', () => {
         refillPreKeys: jest.fn(),
         canDecrypt: () => true,
         setUp: jest.fn(),
+        setIdentityMode: jest.fn(),
+        acceptIdentity: jest.fn(() => Promise.resolve(true)),
+        safetyNumber: jest.fn(() => Promise.resolve(null)),
+        resolvePendingIdentityChanges: jest.fn(() => Promise.resolve({})),
         decryptProfile: jest.fn(),
         decryptGroups: jest.fn(),
         decryptGroupField: jest.fn(),
@@ -429,6 +473,15 @@ jest.mock('stick-protocol-handlers', () => {
         decryptInvitations: jest.fn(),
         parsePreKeys: () => Promise.resolve({firstPreKeysSet: [], secondPreKeysSet: []}),
     });
+    class StickProtocolHandlers {
+        constructor(sp) {
+            this.StickProtocol = sp;
+            Object.assign(this, methods());
+        }
+    }
+    class IdentityChangedError extends Error {}
+    class StickProtocolHandlersError extends Error {}
+    return {__esModule: true, default: StickProtocolHandlers, IdentityChangedError, StickProtocolHandlersError};
 });
 
 jest.mock('react-navigation-collapsible/lib/src/utils', () => ({
@@ -462,6 +515,19 @@ jest.mock('@react-native-firebase/messaging', () => {
 });
 
 jest.mock('react-native-image-resizer', () => ({createResizedImage: jest.fn(() => Promise.resolve({uri: 'file://uri'}))}));
+
+// The auth package re-exports the same `firebase` namespace; the actions read the database through it.
+jest.mock('@react-native-firebase/auth', () => {
+    const database = jest.fn(() => ({
+        ref: jest.fn(() => ({on: jest.fn(), once: jest.fn(), set: jest.fn(), update: jest.fn(), remove: jest.fn()})),
+    }));
+    const auth = jest.fn(() => ({
+        signInWithCustomToken: jest.fn(() => Promise.resolve()),
+        signOut: jest.fn(() => Promise.resolve()),
+        currentUser: {updateEmail: jest.fn(() => Promise.resolve())},
+    }));
+    return {__esModule: true, default: auth, firebase: {app: jest.fn(() => ({database})), auth, database: {ServerValue: 1}}};
+});
 
 jest.mock('@react-native-firebase/database', () => {
     // Mock the firebase module

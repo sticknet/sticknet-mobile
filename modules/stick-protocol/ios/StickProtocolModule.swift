@@ -27,14 +27,56 @@ public class StickProtocolModule: Module {
         }
 
         // --- reInitialize ---
+        // False means the login failed: a wrong password, a malformed bundle or a row the server altered. The
+        // device is left as it was (or reset after a storage failure); nothing partial is kept.
         AsyncFunction("reInitialize") { (bundle: [String: Any], password: String, userId: String) -> Bool in
-            sp.reInitialize(bundle: normalized(bundle), password: password, userId: userId) { progEvent in
+            return sp.reInitialize(bundle: normalized(bundle), password: password, userId: userId) { progEvent in
                 self.sendEvent("KeysProgress", [
                     "progress": progEvent["progress"],
                     "total": progEvent["total"]
                 ])
             }
-            return true
+        }
+
+        // --- key backup format v2 ---
+        // Whether the last login returned a key in backup format v1, so upgradeKeyCiphers should run.
+        AsyncFunction("needsBackupUpgrade") { () -> Bool in
+            return sp.needsBackupUpgrade()
+        }
+
+        // The login bundle re-sealed in v2 under the account's one backup salt, for /api/upgrade-key-ciphers/.
+        AsyncFunction("upgradeKeyCiphers") { (bundle: [String: Any], password: String) -> [String: Any] in
+            return try sp.upgradeKeyCiphers(bundle: normalized(bundle), password: password) { progEvent in
+                self.sendEvent("KeysProgress", ["progress": progEvent["progress"], "total": progEvent["total"]])
+            }
+        }
+
+        // To be called once the server accepted the upgrade.
+        AsyncFunction("backupUpgradeDone") {
+            sp.backupUpgradeDone()
+        }
+
+        // Derives and caches the account's key encryption key, so the first Vault or key operation does not wait.
+        AsyncFunction("unlock") { () -> Bool in
+            return sp.unlock()
+        }
+
+        // --- password change ---
+        // The server's full key bundle (fetch-key-bundle) re-sealed under the new password with a fresh backup
+        // salt. Nothing is in force until commitPasswordChange.
+        AsyncFunction("reEncryptKeyBundle") { (bundle: [String: Any], currentPassword: String, newPassword: String) -> [String: Any] in
+            return try sp.reEncryptKeys(bundle: normalized(bundle), currentPassword: currentPassword, newPassword: newPassword) { progEvent in
+                self.sendEvent("KeysProgress", ["progress": progEvent["progress"], "total": progEvent["total"]])
+            }
+        }
+
+        // The server accepted the change: the new password becomes the stored one and the fresh salt the account's.
+        AsyncFunction("commitPasswordChange") { (newPassword: String) -> Bool in
+            return sp.commitPasswordChange(newPassword: newPassword)
+        }
+
+        AsyncFunction("abandonPasswordChange") {
+            sp.abandonPasswordChange()
         }
 
         // --- decryptPreKeys ---
@@ -54,6 +96,9 @@ public class StickProtocolModule: Module {
         }
 
         // --- reEncryptCiphers ---
+        // The Vault ciphers (fetch-all-vault-cipher) re-sealed under the new password of the change in progress,
+        // in backup format v2 with the same fresh salt as the keys. A cipher that does not open (damaged, or not a
+        // cipher at all) fails the whole call: the server refuses a password change that leaves a Vault row behind.
         AsyncFunction("reEncryptCiphers") { (ciphers: [String: Any], currentPass: String, newPass: String) -> [String: Any] in
             var filesCipher = ciphers["filesCipher"] as? [[String: Any]] ?? []
             var notesCipher = ciphers["notesCipher"] as? [[String: Any]] ?? []
@@ -61,25 +106,25 @@ public class StickProtocolModule: Module {
 
             for index in filesCipher.indices {
                 var file = filesCipher[index]
-                if let cipher = file["cipher"] as? String {
-                    file["cipher"] = reEncryptCipher(cipher: cipher, currentPass: currentPass, newPass: newPass)
+                if let cipher = file["cipher"] as? String, !cipher.isEmpty {
+                    file["cipher"] = try reEncryptCipher(cipher: cipher, currentPass: currentPass, newPass: newPass)
                 }
-                if let preview = file["previewCipher"] as? String {
-                    file["previewCipher"] = reEncryptCipher(cipher: preview, currentPass: currentPass, newPass: newPass)
+                if let preview = file["previewCipher"] as? String, !preview.isEmpty {
+                    file["previewCipher"] = try reEncryptCipher(cipher: preview, currentPass: currentPass, newPass: newPass)
                 }
                 filesCipher[index] = file
             }
 
             for index in notesCipher.indices {
                 var note = notesCipher[index]
-                if let cipher = note["cipher"] as? String {
-                    note["cipher"] = reEncryptCipher(cipher: cipher, currentPass: currentPass, newPass: newPass)
+                if let cipher = note["cipher"] as? String, !cipher.isEmpty {
+                    note["cipher"] = try reEncryptCipher(cipher: cipher, currentPass: currentPass, newPass: newPass)
                 }
                 notesCipher[index] = note
             }
 
-            if let profileCipher = profile["profilePictureCipher"] as? String {
-                profile["profilePictureCipher"] = reEncryptCipher(cipher: profileCipher, currentPass: currentPass, newPass: newPass)
+            if let profileCipher = profile["profilePictureCipher"] as? String, !profileCipher.isEmpty {
+                profile["profilePictureCipher"] = try reEncryptCipher(cipher: profileCipher, currentPass: currentPass, newPass: newPass)
             }
 
             return ["filesCipher": filesCipher, "notesCipher": notesCipher, "profile": profile]
@@ -203,8 +248,50 @@ public class StickProtocolModule: Module {
         }
 
         // --- initStandardGroupSession ---
-        AsyncFunction("initStandardGroupSession") { (senderId: String, chatId: String, cipherSenderKey: String?) in
-            sp.initStandardGroupSession(senderId: senderId, groupId: chatId, cipherSenderKey: cipherSenderKey)
+        // identityKeyId: the identity key the sender sealed the key to (the server's identityKeyIds), or nil for
+        // the active one.
+        AsyncFunction("initStandardGroupSession") { (senderId: String, chatId: String, cipherSenderKey: String?, identityKeyId: Int?) in
+            sp.initStandardGroupSession(senderId: senderId, groupId: chatId, cipherSenderKey: cipherSenderKey, identityKeyId: identityKeyId)
+        }
+
+        // --- getRemoteIdentityKey ---
+        // The identity public key the pairwise session with oneTimeId was built against, base64, or nil.
+        AsyncFunction("getRemoteIdentityKey") { (oneTimeId: String) -> String? in
+            return sp.remoteIdentityKey(oneTimeId: oneTimeId)
+        }
+
+        // --- commitIdentityKeyRotation ---
+        // Activates the identity key and signed prekey the last refreshIdentityKey prepared, once the server accepted
+        // them. False when there is nothing to activate or it could not be loaded.
+        AsyncFunction("commitIdentityKeyRotation") { () -> Bool in
+            return sp.commitIdentityKeyRotation()
+        }
+
+        // --- identity trust (server/IDENTITY_CHAIN.md) ---
+        AsyncFunction("trustIdentity") { (userId: String, chain: [[String: Any]]) -> String in
+            return sp.trustIdentity(userId: userId, chain: normalized(chain))
+        }
+
+        AsyncFunction("acceptIdentity") { (userId: String, chain: [[String: Any]]) -> Bool in
+            return sp.acceptIdentity(userId: userId, chain: normalized(chain))
+        }
+
+        AsyncFunction("pendingIdentityChanges") { () -> [[String: Any]] in
+            return sp.pendingIdentityChanges()
+        }
+
+        AsyncFunction("trustedIdentity") { (userId: String) -> [String: Any]? in
+            return sp.trustedIdentity(userId: userId)
+        }
+
+        AsyncFunction("setIdentityVerified") { (userId: String, verified: Bool) in
+            sp.setIdentityVerified(userId: userId, verified: verified)
+        }
+
+        // theirRoot: a candidate root (the start of the chain the server serves after an identity change), or nil
+        // for the pinned one.
+        AsyncFunction("safetyNumber") { (ownChain: [[String: Any]], userId: String, theirRoot: String?) -> String? in
+            return sp.safetyNumber(ownChain: normalized(ownChain), userId: userId, theirRoot: theirRoot)
         }
 
         // --- decryptText ---
@@ -233,6 +320,9 @@ public class StickProtocolModule: Module {
             return sp.encryptFile(senderId: senderId, stickId: stickId, filePath: filePath, isSticky: isSticky)
         }
 
+        // --- Vault: the file secret and the note text are sealed with the library's encryptData (backup format v2,
+        // bound to the account and the purpose "vault"); stored as cipher ∥ salt, the salt's 44 base64 characters
+        // last, as always. decryptData reads v2 and, for ciphers written before this version, v1.
         // --- encryptFileVault ---
         AsyncFunction("encryptFileVault") { (filePath: String, type: String) -> [String: String]? in
             var imageData: Data
@@ -244,39 +334,28 @@ public class StickProtocolModule: Module {
                 guard let data = NSData(contentsOfFile: filePath) as Data? else { return nil }
                 imageData = data
             }
-            guard var response = sp.encryptBlob(fileData: imageData) else { return nil }
-            let userId = getUserId()
-            let encrypted = sp.pbEncrypt(text: (response["secret"]?.data(using: .utf8))!, pass: sp.recoverPassword(userId: userId)!)
+            guard var response = sp.encryptBlob(fileData: imageData), let secret = response["secret"] else { return nil }
+            guard let sealed = try? sp.encryptData(Data(secret.utf8), purpose: vaultPurpose) else { return nil }
             response.removeValue(forKey: "secret")
-            response["cipher"] = (encrypted["cipher"] ?? "")! + (encrypted["salt"] ?? "")!
+            response["cipher"] = sealed.cipher + sealed.salt
             return response
         }
 
         // --- encryptTextVault ---
         AsyncFunction("encryptTextVault") { (text: String) -> String? in
-            let userId = getUserId()
-            guard let password = sp.recoverPassword(userId: userId) else { return nil }
-            let encrypted = sp.pbEncrypt(text: text.data(using: .utf8)!, pass: password)
-            return (encrypted["cipher"] ?? "")! + (encrypted["salt"] ?? "")!
+            guard let sealed = try? sp.encryptData(Data(text.utf8), purpose: vaultPurpose) else { return nil }
+            return sealed.cipher + sealed.salt
         }
 
         // --- decryptFileVault ---
         AsyncFunction("decryptFileVault") { (filePath: String, cipher: String, size: Int, outputPath: String) -> String? in
-            let encryptedSecret = String(cipher.dropLast(44))
-            let salt = String(cipher.suffix(44))
-            let userId = getUserId()
-            guard let password = sp.recoverPassword(userId: userId) else { return nil }
-            let secret = sp.pbDecrypt(encryptedIvText: encryptedSecret, salt: salt, pass: password)
+            guard let secret = openVaultCipher(cipher) else { return nil }
             return sp.decryptBlob(filePath: filePath, secret: String(decoding: secret, as: UTF8.self), size: size, outputPath: outputPath)
         }
 
         // --- decryptTextVault ---
         AsyncFunction("decryptTextVault") { (cipher: String) -> String in
-            let encryptedSecret = String(cipher.dropLast(44))
-            let salt = String(cipher.suffix(44))
-            let userId = getUserId()
-            guard let password = sp.recoverPassword(userId: userId) else { return "" }
-            let text = sp.pbDecrypt(encryptedIvText: encryptedSecret, salt: salt, pass: password)
+            guard let text = openVaultCipher(cipher) else { return "" }
             return String(decoding: text, as: UTF8.self)
         }
 
@@ -333,12 +412,23 @@ public class StickProtocolModule: Module {
         return array.map { normalized($0) }
     }
 
-    private func reEncryptCipher(cipher: String, currentPass: String, newPass: String) -> String {
-        let encryptedSecret = String(cipher.dropLast(44))
-        let salt = String(cipher.suffix(44))
-        let text = sp.pbDecrypt(encryptedIvText: encryptedSecret, salt: salt, pass: currentPass)
-        let encrypted = sp.pbEncrypt(text: text, pass: newPass)
-        return (encrypted["cipher"] ?? "")! + (encrypted["salt"] ?? "")!
+    /// The purpose every Vault cipher (file secrets, previews, notes, the profile picture's own copy) is bound to.
+    private let vaultPurpose = "vault"
+
+    /// Splits a stored Vault cipher (cipher ∥ 44-character salt) and opens it in whichever format it is in.
+    private func openVaultCipher(_ stored: String) -> Data? {
+        guard stored.count > 44 else { return nil }
+        let cipher = String(stored.dropLast(44))
+        let salt = String(stored.suffix(44))
+        return try? sp.decryptData(cipher: cipher, salt: salt, purpose: vaultPurpose)
+    }
+
+    private func reEncryptCipher(cipher stored: String, currentPass: String, newPass: String) throws -> String {
+        guard stored.count > 44 else { throw NSError(domain: "StickProtocol", code: 1, userInfo: [NSLocalizedDescriptionKey: "vault cipher too short"]) }
+        let cipher = String(stored.dropLast(44))
+        let salt = String(stored.suffix(44))
+        let sealed = try sp.reEncryptData(cipher: cipher, salt: salt, purpose: vaultPurpose, currentPassword: currentPass, newPassword: newPass)
+        return sealed.cipher + sealed.salt
     }
 
     private func getUserId() -> String {

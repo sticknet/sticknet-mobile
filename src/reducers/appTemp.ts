@@ -1,4 +1,5 @@
 import {Action} from 'redux';
+import {IDLE_STEP, type TProgressStep} from '@/src/utils/progressSteps';
 import {appTemp} from '@/src/actions/actionTypes';
 import type {TDevice, TFile, TFolder, TGroup, TMessage} from '@/src/types';
 
@@ -7,6 +8,8 @@ export interface IAppTempState {
     validUsername: {username?: string; valid: boolean};
     searching: boolean;
     progressModal: boolean;
+    /** The step the progress modal shows (utils/progressSteps.ts). */
+    progressStep: TProgressStep;
     refreshingHome: boolean;
     playingAudio: string | null;
     readingCameraAlbums: boolean;
@@ -53,6 +56,11 @@ export interface IAppTempState {
     tabBarHeight: number;
     pendingModal: null | object;
     walletVerified: string | null;
+    /**
+     * The one identity-change modal of this session: the first contact reported (their key changed without a valid
+     * chain, or the chain did not verify) and the others reported while it was open. Null when none or dismissed.
+     */
+    identityChange: {userId: string; status: 'changed' | 'invalid'; others: string[]} | null;
 }
 
 export const appTempInitialState: IAppTempState = {
@@ -60,6 +68,7 @@ export const appTempInitialState: IAppTempState = {
     validUsername: {valid: true},
     searching: false,
     progressModal: false,
+    progressStep: IDLE_STEP,
     refreshingHome: false,
     playingAudio: null,
     readingCameraAlbums: false,
@@ -84,6 +93,7 @@ export const appTempInitialState: IAppTempState = {
     movingFile: null,
     focusedVideo: null,
     reEncryptingCiphers: 0,
+    identityChange: null,
     modals: {},
     messageModal: {
         isVisible: false,
@@ -181,6 +191,10 @@ export interface IJustRequestedSavePasswordAction extends Action {
 
 export interface IFinishingUpAction extends Action {
     payload?: undefined;
+}
+
+export interface IProgressStepAction extends Action {
+    payload: TProgressStep;
 }
 
 export interface IReEncryptingCiphersAction extends Action {
@@ -297,6 +311,7 @@ type AppTempActions =
     | IJustCreatedGroupDoneAction
     | IJustRequestedSavePasswordAction
     | IFinishingUpAction
+    | IProgressStepAction
     | IReEncryptingCiphersAction
     | IReEncryptingCiphersDoneAction
     | IFinishingUpDoneAction
@@ -341,7 +356,10 @@ export default function (state: IAppTempState = appTempInitialState, action: App
             return {...state, progressModal: true};
 
         case appTemp.HIDE_PROGRESS_MODAL:
-            return {...state, progressModal: false, finishingUp: false};
+            return {...state, progressModal: false, finishingUp: false, progressStep: IDLE_STEP};
+
+        case appTemp.PROGRESS_STEP:
+            return {...state, progressStep: action.payload};
 
         case appTemp.PLAYING_AUDIO:
             return {...state, playingAudio: action.payload};

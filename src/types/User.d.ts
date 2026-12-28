@@ -107,6 +107,8 @@ export type TGroupRequest = {id: string; displayName: string; stickId: string; g
 
 export type TUser = {
     id: string;
+    /** This device's one-time id for standard sessions; the server returns it with the user at login. */
+    oneTimeId?: string;
     username: string;
     ethereumAddress: string;
     name: string;
