@@ -11668,9 +11668,9 @@ statuses@~2.0.2:
   resolved "https://registry.yarnpkg.com/statuses/-/statuses-2.0.2.tgz#8f75eecef765b5e1cfcdc080da59409ed424e382"
   integrity sha512-DvEy55V3DB7uknRo+4iOGT5fP1slR8wQohVdknigZPMpMstaKJQWhwiYBACJE3Ul2pTnATihhBYnRhZQHGBiRw==
 
-"stick-protocol-handlers@https://github.com/sticknet/stick-protocol/releases/download/handlers-1.4.0/stick-protocol-handlers-1.4.0.tgz":
-  version "1.4.0"
-  resolved "https://github.com/sticknet/stick-protocol/releases/download/handlers-1.4.0/stick-protocol-handlers-1.4.0.tgz#247f383eb04b3962e30f5ab2ed18a425fe22070e"
+"stick-protocol-handlers@https://github.com/sticknet/stick-protocol/releases/download/handlers-1.4.1/stick-protocol-handlers-1.4.1.tgz":
+  version "1.4.1"
+  resolved "https://github.com/sticknet/stick-protocol/releases/download/handlers-1.4.1/stick-protocol-handlers-1.4.1.tgz#9133aac008c6d8ab407a6c3c44618f166464bf33"
 
 stop-iteration-iterator@^1.1.0:
   version "1.1.0"
