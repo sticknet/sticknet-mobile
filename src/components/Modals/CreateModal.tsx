@@ -1,8 +1,7 @@
 import React, {FC} from 'react';
 import {connect, ConnectedProps} from 'react-redux';
-import {Alert, FlatList, Platform, StyleSheet} from 'react-native';
+import {Alert, FlatList, StyleSheet} from 'react-native';
 import {NavigationProp, useNavigation} from '@react-navigation/native';
-import {keepLocalCopy, pick} from '@react-native-documents/picker';
 import {isIphoneX} from 'react-native-iphone-x-helper';
 import Text from '@/src/components/Text';
 import BottomModal from './BottomModal';
@@ -11,6 +10,7 @@ import SettingsItem from '@/src/components/SettingsItem';
 import {app, vault} from '@/src/actions';
 import {photosPermission} from '@/src/utils';
 import NavigationService from '@/src/actions/NavigationService';
+import {pickLocalFiles} from '@/src/utils/pickLocalFiles';
 import type {IApplicationState, TFile} from '@/src/types';
 import type {CreateStackParamList} from '@/src/navigators/types';
 
@@ -37,24 +37,12 @@ const CreateModal: FC<Props> = (props) => {
     };
 
     const uploadFiles = async () => {
-        const response = await pick({copyTo: 'documentDirectory', allowMultiSelection: true});
+        const response = await pickLocalFiles();
         props.closeModal('create');
-        let cameraUploads = NavigationService.getRoute() === 'Photos';
-        response.map(async (item) => {
-            if (Platform.OS === 'android') {
-                const [localItem] = await keepLocalCopy({
-                    files: [
-                        {
-                            uri: item.uri,
-                            fileName: item.name ?? 'item',
-                        },
-                    ],
-                    destination: 'documentDirectory',
-                })
-                item.uri = localItem.localUri;
-            }
-            if (!item.type!.includes('image') && !item.type!.includes('video')) cameraUploads = false;
-        });
+        if (response.length === 0) return;
+        const cameraUploads =
+            NavigationService.getRoute() === 'Photos' &&
+            response.every((item) => item.type?.includes('image') || item.type?.includes('video'));
         props.uploadVaultFiles({
             assets: response as unknown as TFile[],
             isBasic: props.isBasic,
