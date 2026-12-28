@@ -291,12 +291,15 @@ export function fetchOlderMessages({target, user, callback}: TFetchOlderMessages
 }
 
 export async function initOneToOne(target: TTarget | TParty, user: TUser) {
-    await database.ref(`rooms/${target.roomId}/creator`).update({[user.id]: user.id});
-    await database.ref(`rooms/${target.roomId}/id`).set(target.roomId);
-    await database.ref(`rooms/${target.roomId}/admins`).update({[user.id]: user.id});
-    await database.ref(`rooms/${target.roomId}/members`).update({[user.id]: user.id});
-    await database.ref(`rooms/${target.roomId}/members`).update({[target.id]: target.id});
-    await database.ref(`rooms/${target.roomId}/auto-join`).set(false);
+    // One multi-path write: the same six values, one round trip instead of six (registration waits for this).
+    await database.ref(`rooms/${target.roomId}`).update({
+        [`creator/${user.id}`]: user.id,
+        id: target.roomId,
+        [`admins/${user.id}`]: user.id,
+        [`members/${user.id}`]: user.id,
+        [`members/${target.id}`]: target.id,
+        'auto-join': false,
+    });
 }
 
 type TConnectOneToOneParams = {target: TParty; user: TUser};

@@ -102,8 +102,9 @@ const commonInitializations = async (
         await props.logout({callback: () => props.navigation.navigate('Authentication')});
         return;
     }
+    // The PreKeys the login left for later, decrypted in batches now that the home screen is up (actions/common).
     if (!props.initComplete && props.secondPreKeysSet) {
-        props.decryptPreKeys(props.secondPreKeysSet);
+        props.decryptPreKeys({keys: props.secondPreKeysSet});
     }
     // The handlers report an identity change here; the modal lets the user verify or accept it. One modal per
     // session: the first contact reported opens it, contacts reported while it is open are counted in it, and after

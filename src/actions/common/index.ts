@@ -64,11 +64,22 @@ export function dispatchAppState({appCurrentState}: TDispatchAppStateParams) {
 }
 
 type TDecryptPreKeysParams = {keys: TPreKey[]};
+/** How many of the remaining PreKeys one native call decrypts before other native calls get a turn. */
+const PRE_KEY_BATCH = 10;
+
+/**
+ * Decrypts the PreKeys a login left for later (the ones no sender key refers to). Every native call of the
+ * protocol module runs on one serial queue, so one call over hundreds of keys would hold up every message and
+ * file decryption for its whole duration; the keys are taken in small batches with the queue released in between.
+ * Started from the home screen, once the login is over.
+ */
 export function decryptPreKeys({keys}: TDecryptPreKeysParams) {
-    return function (dispatch: Dispatch) {
-        StickProtocol.decryptPreKeys(keys).then(() => {
-            dispatch({type: app.INIT_COMPLETE});
-        });
+    return async function (dispatch: Dispatch) {
+        for (let start = 0; start < keys.length; start += PRE_KEY_BATCH) {
+            await StickProtocol.decryptPreKeys(keys.slice(start, start + PRE_KEY_BATCH));
+            await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+        dispatch({type: app.INIT_COMPLETE});
     };
 }
 

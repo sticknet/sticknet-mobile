@@ -155,10 +155,7 @@ const PasswordLoginScreen = (props: Props) => {
     const {bottom} = useSafeAreaInsets();
     return (
         <View style={{flex: 1, padding: 12, paddingLeft: 20, paddingRight: 20, marginBottom: Platform.OS === 'android' ? bottom : 0}}>
-            <ProgressModal
-                isVisible={props.modalVisible}
-                text={props.finishingUp ? 'Finishing up...' : 'Logging in & decrypting your data...'}
-            />
+            <ProgressModal isVisible={props.modalVisible} />
             <View style={s.circle}>
                 <KeyIcon name="key" size={40} color="#6060FF" />
             </View>

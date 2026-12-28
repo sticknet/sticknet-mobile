@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {LOGIN_STEPS, PASSWORD_CHANGE_STEPS, REGISTER_STEPS, type TProgressStep} from '@/src/utils/progressSteps';
 import {Alert, Platform} from 'react-native';
 import Keychain from '@sticknet/react-native-keychain';
 import {firebase} from '@react-native-firebase/auth';
@@ -293,6 +294,14 @@ export function errorSummary(error: any): string {
     return String(error?.message ?? error ?? 'unknown error').split('\n')[0];
 }
 
+/** Moves the progress modal to `step` (utils/progressSteps.ts). */
+function progressStep(dispatch: Dispatch, step: TProgressStep) {
+    dispatch({type: appTemp.PROGRESS_STEP, payload: step});
+}
+
+/** How long after a login the backup upgrade starts: the home screen and its first fetches come first. */
+const BACKUP_UPGRADE_DELAY_MS = 10_000;
+
 type TLoginParams = {password: string; authId: string; method: string; callback: () => void};
 
 export type TIdentityMode = 'off' | 'warn' | 'enforce';
@@ -336,7 +345,10 @@ export async function upgradeBackupIfNeeded(loginBundle: any, password: string, 
 export function login({password, authId, method = 'email', callback}: TLoginParams) {
     return async function (dispatch: Dispatch) {
         dispatch({type: errors.CLEAR_ERRORS});
-        dispatch({type: progress.START_LOADING});
+        // One bar from here to the home screen (utils/progressSteps.ts): the request, the keys, the account's data,
+        // then the messages the screen fetches before it navigates.
+        progressStep(dispatch, LOGIN_STEPS.signingIn);
+        dispatch({type: appTemp.SHOW_PROGRESS_MODAL});
         let token = globalData.limitedAccessToken;
         if (!token) {
             const {password} = await Keychain.getGenericPassword({service: `${bundleId}.limited_access_token`});
@@ -356,8 +368,7 @@ export function login({password, authId, method = 'email', callback}: TLoginPara
         try {
             const response = await axios.post(`${URL}/api/login/`, body, config);
             if (response.data.correct) {
-                dispatch({type: progress.END_LOADING});
-                dispatch({type: appTemp.SHOW_PROGRESS_MODAL});
+                progressStep(dispatch, LOGIN_STEPS.restoringKeys);
                 dispatch({type: appTemp.DISPATCH_APPTEMP_PROPERTY, payload: {walletVerified: null}});
                 globalData.limitedAccessToken = null;
                 globalData.passwordKey = null;
@@ -388,38 +399,46 @@ export function login({password, authId, method = 'email', callback}: TLoginPara
                 SPH.setUp(`Token ${response.data.token}`, response.data.user.id, loginBundle.oneTimeId);
                 await AsyncStorage.setItem('@oneTimeId', loginBundle.oneTimeId);
                 if (isIdentityMode(loginBundle.identityMode)) await applyIdentityMode(loginBundle.identityMode);
+                // Firebase and the connections list need nothing from the keys: they run while the data is decrypted.
+                const sideWork = Promise.all([
+                    firebase.auth().signInWithCustomToken(response.data.firebaseToken),
+                    axios.get(`${URL}/api/connections/`, {headers: {Authorization: globalData.token}}),
+                ]);
+                sideWork.catch(() => {}); // a failure is raised where it is awaited below, not as an unhandled rejection
+                progressStep(dispatch, LOGIN_STEPS.decrypting);
                 dispatch({type: auth.FINISHED_REGISTRATION, payload: true});
                 dispatch({type: stickRoom.NEW_ROOM, payload: {roomId: response.data.user.roomId}});
                 dispatch({
                     type: images.FETCH_IMAGES_IDS,
                     payload: {images: response.data.user.highlightsIds, screenId: 'highlights'},
                 });
+                // The PreKeys no sender key refers to are decrypted from the home screen, in batches (decryptPreKeys
+                // in actions/common): every native call runs on one serial queue, so doing it here would hold up
+                // every decryption below for as long as it takes.
                 dispatch({type: app.DISPATCH_SECOND_PRE_KEYS_SET, payload: secondPreKeysSet});
-                // A login that returned keys in backup format v1 moves the account to v2 in the background, under
-                // the same password; the server accepts it with the login password hash (KEY_BACKUP.md).
-                upgradeBackupIfNeeded(loginBundle, password, body.passwordHash);
                 await SPH.decryptProfile(response.data.user, dispatch);
                 await dispatch({type: auth.USER_LOADED, payload: response.data.user});
-                StickProtocol.decryptPreKeys(secondPreKeysSet).then(() => {
-                    dispatch({type: app.INIT_COMPLETE});
-                });
                 await StickProtocol.decryptDSKs(response.data.bundle.DSKs);
                 await SPH.decryptGroups(response.data.user.groups, dispatch, true);
                 await dispatch({type: groups.FETCH_GROUPS, payload: response.data.user.groups});
                 dispatch({type: app.INITIALIZED});
                 AsyncStorage.setItem('@loggedIn', '1');
-                await firebase.auth().signInWithCustomToken(response.data.firebaseToken);
-                dispatch({type: appTemp.FINISHING_UP});
-                const keychainResponse = await Keychain.getGenericPassword({service: `${bundleId}.auth_token`});
-                token = `Token ${keychainResponse.password}`;
-                const config = {headers: {Authorization: token}};
-                globalData.token = config.headers.Authorization;
-                const connResponse = await axios.get(`${URL}/api/connections/`, config);
+                progressStep(dispatch, LOGIN_STEPS.connecting);
+                const [, connResponse] = await sideWork;
                 await dispatch({type: connections.FETCH_CONNECTIONS_ID, payload: connResponse.data});
                 await dispatch({type: auth.UPDATE_USER_CONNECTIONS, payload: connResponse.data});
+                // The screen fetches the messages and hides the modal when they are in.
+                progressStep(dispatch, LOGIN_STEPS.messages);
                 callback();
+                // A login that returned keys in backup format v1 moves the account to v2 under the same password,
+                // with the login password hash (KEY_BACKUP.md): one long native call, so it waits until the home
+                // screen is up and its first fetches are through. Retried at the next login if the app is closed first.
+                setTimeout(
+                    () => upgradeBackupIfNeeded(loginBundle, password, body.passwordHash),
+                    BACKUP_UPGRADE_DELAY_MS,
+                );
             } else {
-                dispatch({type: progress.END_LOADING});
+                dispatch({type: appTemp.HIDE_PROGRESS_MODAL});
                 if (!response.data.blocked)
                     dispatch({type: errors.PASSWORD_ERROR, payload: 'The password you entered is incorrect!'});
                 else {
@@ -454,12 +473,14 @@ export function finishRegistration({userId, method = 'email', password, authId, 
         if (Config.TESTING === '1') {
             dispatch({type: progress.START_LOADING});
         }
+        // One bar to the home screen (utils/progressSteps.ts): the keys, their upload, the first sessions, the room.
+        progressStep(dispatch, REGISTER_STEPS.creatingKeys);
         dispatch({type: appTemp.SHOW_PROGRESS_MODAL});
         await Keychain.resetGenericPassword({service: `${bundleId}.fcm_token`});
         const ethereumAddress = method === 'wallet' ? authId : null;
         const email = method === 'email' ? authId : null;
         const body: any = await StickProtocol.initialize(userId, password);
-        dispatch({type: appTemp.FINISHING_UP});
+        progressStep(dispatch, REGISTER_STEPS.registeringKeys);
         dispatch({type: app.INITIALIZED});
         dispatch({type: app.INIT_COMPLETE});
         dispatch({type: appTemp.DISPATCH_APPTEMP_PROPERTY, payload: {walletVerified: null}});
@@ -504,13 +525,18 @@ export function finishRegistration({userId, method = 'email', password, authId, 
                 service: `${bundleId}.auth_token`,
                 accessGroup: `group.${bundleId}`,
             });
-            await SPH.uploadSenderKeys(`${res.data.partyId}0`, [userId]);
-            await SPH.uploadSenderKeys(`${res.data.selfPartyId}0`, [userId]);
+            progressStep(dispatch, REGISTER_STEPS.openingSessions);
+            // The two sticky sessions and the Firebase sign-in are independent of each other: they run together.
+            await Promise.all([
+                SPH.uploadSenderKeys(`${res.data.partyId}0`, [userId]),
+                SPH.uploadSenderKeys(`${res.data.selfPartyId}0`, [userId]),
+                firebase.auth().signInWithCustomToken(res.data.firebaseToken),
+            ]);
             dispatch({type: auth.UPDATE_USER, payload: {roomId: res.data.selfPartyId}});
             dispatch({type: stickRoom.NEW_ROOM, payload: {roomId: res.data.selfPartyId}});
-            await firebase.auth().signInWithCustomToken(res.data.firebaseToken);
             const firebaseEmail = email || `${ethereumAddress}@eth.com`;
             firebase.auth().currentUser!.updateEmail(firebaseEmail);
+            progressStep(dispatch, REGISTER_STEPS.finishing);
             await initOneToOne({id: userId, roomId: res.data.selfPartyId, isGroup: false}, {
                 id: userId,
                 roomId: res.data.selfPartyId,
@@ -798,14 +824,14 @@ export function changePassword({currentPass, newPass, callback}: TChangePassword
             }
             const vaultResponse = await axios.get(`${URL}/api/fetch-all-vault-cipher/`, config);
             dispatch({type: progress.END_LOADING});
+            progressStep(dispatch, PASSWORD_CHANGE_STEPS.keys);
             dispatch({type: appTemp.SHOW_PROGRESS_MODAL});
-            dispatch({type: appTemp.REENCRYPTING_CIPHERS});
             // Keys and Vault ciphers are re-sealed under the new password with one fresh backup salt; nothing is in
             // force on the device until the server accepted the change (commitPasswordChange).
             const keysBody = await StickProtocol.reEncryptKeyBundle(bundleResponse.data.bundle, currentPass, newPass);
+            progressStep(dispatch, PASSWORD_CHANGE_STEPS.vault);
             const vaultCipher = await StickProtocol.reEncryptCiphers(vaultResponse.data, currentPass, newPass);
-            dispatch({type: appTemp.REENCRYPTING_CIPHERS_DONE});
-            dispatch({type: appTemp.FINISHING_UP});
+            progressStep(dispatch, PASSWORD_CHANGE_STEPS.saving);
             keysBody.currentPass = passwordHash;
             const {salt, hash} = await StickProtocol.createNewPasswordHash(newPass);
             keysBody.newPass = hash;

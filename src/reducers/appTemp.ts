@@ -1,4 +1,5 @@
 import {Action} from 'redux';
+import {IDLE_STEP, type TProgressStep} from '@/src/utils/progressSteps';
 import {appTemp} from '@/src/actions/actionTypes';
 import type {TDevice, TFile, TFolder, TGroup, TMessage} from '@/src/types';
 
@@ -7,6 +8,8 @@ export interface IAppTempState {
     validUsername: {username?: string; valid: boolean};
     searching: boolean;
     progressModal: boolean;
+    /** The step the progress modal shows (utils/progressSteps.ts). */
+    progressStep: TProgressStep;
     refreshingHome: boolean;
     playingAudio: string | null;
     readingCameraAlbums: boolean;
@@ -65,6 +68,7 @@ export const appTempInitialState: IAppTempState = {
     validUsername: {valid: true},
     searching: false,
     progressModal: false,
+    progressStep: IDLE_STEP,
     refreshingHome: false,
     playingAudio: null,
     readingCameraAlbums: false,
@@ -189,6 +193,10 @@ export interface IFinishingUpAction extends Action {
     payload?: undefined;
 }
 
+export interface IProgressStepAction extends Action {
+    payload: TProgressStep;
+}
+
 export interface IReEncryptingCiphersAction extends Action {
     payload?: undefined;
 }
@@ -303,6 +311,7 @@ type AppTempActions =
     | IJustCreatedGroupDoneAction
     | IJustRequestedSavePasswordAction
     | IFinishingUpAction
+    | IProgressStepAction
     | IReEncryptingCiphersAction
     | IReEncryptingCiphersDoneAction
     | IFinishingUpDoneAction
@@ -347,7 +356,10 @@ export default function (state: IAppTempState = appTempInitialState, action: App
             return {...state, progressModal: true};
 
         case appTemp.HIDE_PROGRESS_MODAL:
-            return {...state, progressModal: false, finishingUp: false};
+            return {...state, progressModal: false, finishingUp: false, progressStep: IDLE_STEP};
+
+        case appTemp.PROGRESS_STEP:
+            return {...state, progressStep: action.payload};
 
         case appTemp.PLAYING_AUDIO:
             return {...state, playingAudio: action.payload};
