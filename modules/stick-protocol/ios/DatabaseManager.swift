@@ -1,4 +1,5 @@
 import Foundation
+import StickProtocolLib
 import YapDatabase
 
 /// The Stick protocol key database, shared by the module and the notification service extension through the app

@@ -2,7 +2,7 @@ Pod::Spec.new do |s|
   s.name           = 'StickProtocol'
   s.version        = '1.0.0'
   s.summary        = 'Native StickProtocol implementation for Expo'
-  s.description    = 'Handles end-to-end encryption using Signal Protocol and SQLCipher storage.'
+  s.description    = 'Bridges the Stick protocol library to JavaScript; the key database is opened through the library.'
   s.author         = 'Omar Basem'
   s.homepage       = 'https://docs.expo.dev/modules/'
   s.platforms      = { :ios => '15.1' }
@@ -11,43 +11,25 @@ Pod::Spec.new do |s|
 
   s.dependency 'ExpoModulesCore'
 
-  # --- Native Dependencies from original Podfile ---
+  # The protocol library itself, as the `StickProtocolLib` pod built from the stick-protocol repository at the
+  # `ios-<version>` tag the app's Podfile names (plugins/withCustomPods.js). It brings libsignal, SQLCipher,
+  # YapDatabase, Argon2, CryptoSwift, Mantle and SimpleKeychain with it.
+  s.dependency 'StickProtocolLib'
+
+  # Used by the module's own Swift, and by the notification extension, which inherits the app's pods.
   s.dependency 'SimpleKeychain', '1.1.0'
-  s.dependency 'SwiftyJSON'
-  s.dependency 'StickySignalProtocolC', '1.0.2'
   s.dependency 'SignalArgon2'
-  s.dependency 'CryptoSwift'
+  s.dependency 'SwiftyJSON'
+  s.dependency 'Alamofire'
   s.dependency 'SQLCipher', '>= 4.0.1'
   s.dependency 'YapDatabase/SQLCipher'
-  s.dependency 'Mantle'
-  s.dependency 'CocoaLumberjack'
-  s.dependency 'Alamofire'
 
-  # --- Build Settings ---
   s.pod_target_xcconfig = {
     'DEFINES_MODULE' => 'YES',
     'SWIFT_COMPILATION_MODE' => 'wholemodule',
-    # Ensure SQLCipher headers are preferred
-    'OTHER_CFLAGS' => '$(inherited) -DSQLITE_HAS_CODEC',
     # Swift imports YapDatabase as a Clang module: the SQLCipher options (cipherKeySpecBlock) exist only with this define.
     'OTHER_SWIFT_FLAGS' => '$(inherited) -Xcc -DSQLITE_HAS_CODEC',
-    'CLANG_ALLOW_NON_MODULAR_INCLUDES_IN_FRAMEWORK_MODULES' => 'YES',
-    'HEADER_SEARCH_PATHS' => [
-      '$(inherited)',
-      '${PODS_ROOT}/Headers/Public',
-      '${PODS_ROOT}/Headers/Public/YapDatabase',
-      '${PODS_ROOT}/Headers/Public/Mantle',
-      '"$(PODS_TARGET_SRCROOT)"',
-      '"$(PODS_TARGET_SRCROOT)/**"'
-    ].join(' ')
- }
+  }
 
-  s.source_files = "**/*.{h,m,mm,swift,hpp,cpp}"
-    s.public_header_files = [
-      "StickProtocolModule.h",
-      "StickProtocolLib/**/*.h"
-    ]
-    s.user_target_xcconfig = {
-      'HEADER_SEARCH_PATHS' => '"$(PODS_TARGET_SRCROOT)/**"'
-    }
+  s.source_files = "*.{h,m,mm,swift}"
 end

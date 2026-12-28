@@ -1,5 +1,6 @@
 
 import ExpoModulesCore
+import StickProtocolLib
 import SignalArgon2
 import Photos
 import SimpleKeychain
