@@ -47,7 +47,7 @@ module.exports = (config) => {
         if (!contents.includes('import YapDatabase')) {
             contents = contents.replace(
                 /^((?:internal |public )?import Expo)$/m,
-                '$1\ninternal import YapDatabase\ninternal import StickProtocol\ninternal import UserNotifications',
+                '$1\ninternal import YapDatabase\ninternal import ExpoStickProtocol\ninternal import UserNotifications',
             );
         }
 

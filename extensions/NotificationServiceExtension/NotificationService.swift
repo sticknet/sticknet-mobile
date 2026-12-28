@@ -10,8 +10,9 @@
 //  Ported from the pre-Expo project (ios/NotificationServiceExtension on main).
 //
 
-// `internal import`: the Expo-generated ExpoModulesProvider.swift in this target imports StickProtocol as
-// internal, and Swift rejects a module imported with mixed access levels.
+// `internal import`: the Expo-generated ExpoModulesProvider.swift in this target imports the app's modules as
+// internal, and Swift rejects a module imported with mixed access levels. The key database comes from the protocol
+// library's pod (StickProtocol), not from the app's Expo module (ExpoStickProtocol).
 internal import UserNotifications
 internal import Alamofire
 internal import SimpleKeychain

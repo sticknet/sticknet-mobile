@@ -10,7 +10,7 @@ const {withDangerousMod, withPodfile, withXcodeProject} = require('@expo/config-
  *
  *  - copies extensions/NotificationServiceExtension/NotificationService.swift into ios/, with a
  *    generated Info.plist and entitlements (app groups shared with the app)
- *  - nests a CocoaPods target inside the app target so it links the same pods (StickProtocol,
+ *  - nests a CocoaPods target inside the app target so it links the same pods (the StickProtocol library,
  *    YapDatabase, Alamofire, SimpleKeychain, SwiftyJSON), as the old Podfile did
  *  - adds the app-extension target to the Xcode project, embedded in the app
  */
@@ -83,7 +83,7 @@ const withExtensionFiles = (config) =>
         },
     ]);
 
-// 2. Podfile: a nested target inherits the app's pods, including the local StickProtocol module.
+// 2. Podfile: a nested target inherits the app's pods, including the local ExpoStickProtocol module and the library.
 const EXTENSION_API_FIX = `
     # CocoaPods sets APPLICATION_EXTENSION_API_ONLY=YES on every pod the extension links, and several
     # React Native pods call UIApplication.sharedApplication, which then fails to compile. The extension
