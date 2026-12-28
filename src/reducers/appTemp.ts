@@ -53,8 +53,11 @@ export interface IAppTempState {
     tabBarHeight: number;
     pendingModal: null | object;
     walletVerified: string | null;
-    /** A contact whose identity key changed without a valid chain (or presented an unverifiable one), until judged. */
-    identityChange: {userId: string; status: 'changed' | 'invalid'} | null;
+    /**
+     * The one identity-change modal of this session: the first contact reported (their key changed without a valid
+     * chain, or the chain did not verify) and the others reported while it was open. Null when none or dismissed.
+     */
+    identityChange: {userId: string; status: 'changed' | 'invalid'; others: string[]} | null;
 }
 
 export const appTempInitialState: IAppTempState = {

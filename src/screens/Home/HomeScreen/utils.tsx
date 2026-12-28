@@ -105,9 +105,22 @@ const commonInitializations = async (
     if (!props.initComplete && props.secondPreKeysSet) {
         props.decryptPreKeys(props.secondPreKeysSet);
     }
-    // The handlers report an identity change here; the modal lets the user verify or accept it.
-    globalData.onIdentityChanged = (userId: string, status: 'changed' | 'invalid') =>
-        props.dispatchAppTempProperty({identityChange: {userId, status}});
+    // The handlers report an identity change here; the modal lets the user verify or accept it. One modal per
+    // session: the first contact reported opens it, contacts reported while it is open are counted in it, and after
+    // it is dismissed nothing more is shown until the next start (each contact's code is on their profile). A fresh
+    // login meets every contact's keys again, so a flood of modals is otherwise what the user sees.
+    globalData.onIdentityChanged = (userId: string, status: 'changed' | 'invalid') => {
+        const report = globalData.identityChangeReport;
+        if (!report) {
+            globalData.identityChangeReport = {userId, status, others: [], dismissed: false};
+            props.dispatchAppTempProperty({identityChange: {userId, status, others: []}});
+        } else if (!report.dismissed && report.userId !== userId && !report.others.includes(userId)) {
+            report.others = [...report.others, userId];
+            props.dispatchAppTempProperty({
+                identityChange: {userId: report.userId, status: report.status, others: report.others},
+            });
+        }
+    };
     // The server activated a rotated identity key that this device then could not activate: the device's keys no
     // longer match the account's, and a login restores them from the server.
     globalData.onRotationCommitFailed = async () => {

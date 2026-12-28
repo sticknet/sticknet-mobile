@@ -7,6 +7,7 @@ import Button from '@/src/components/Buttons/Button';
 import BottomModal from './BottomModal';
 import NavigationService from '@/src/actions/NavigationService';
 import {stickProtocolHandlers as SPH} from '@/src/actions/SPHandlers';
+import {globalData} from '@/src/actions/globalVariables';
 import {appTemp} from '@/src/actions/actionTypes';
 import type {IApplicationState, TUser} from '@/src/types';
 
@@ -20,15 +21,27 @@ type ReduxProps = ConnectedProps<typeof connector>;
 
 const IdentityChangeModal: React.FC<ReduxProps> = ({identityChange, connections, users, dismiss}) => {
     if (!identityChange) return null;
-    const {userId, status} = identityChange;
+    const {userId, status, others} = identityChange;
     const user: TUser | undefined = connections[userId] || users[userId];
     const name = user?.name || 'This contact';
-    const text =
+    const first =
         status === 'invalid'
             ? `${name}'s security information could not be verified. Their security code may have changed.`
             : `${name}'s security code has changed. This happens when ${name} reinstalls Sticknet or gets a new device, but it can also mean someone is trying to intercept your messages.`;
-    const verify = () => {
+    const rest =
+        others.length === 0
+            ? ''
+            : ` The security code of ${
+                  others.length === 1 ? 'one other contact' : `${others.length} other contacts`
+              } changed as well; each one can be checked from their profile.`;
+    const text = first + rest;
+    // Dismissed, verified or accepted: no further modal this session (HomeScreen utils keeps the record).
+    const close = () => {
+        if (globalData.identityChangeReport) globalData.identityChangeReport.dismissed = true;
         dismiss();
+    };
+    const verify = () => {
+        close();
         if (user) NavigationService.navigate('SafetyNumber', {user});
     };
     const accept = async () => {
@@ -38,7 +51,7 @@ const IdentityChangeModal: React.FC<ReduxProps> = ({identityChange, connections,
         } catch (error) {
             Alert.alert('Could not accept', 'The new security code could not be confirmed with the server. Try again later.');
         }
-        dismiss();
+        close();
     };
     return (
         <BottomModal isVisible style={s.modalContainer}>
@@ -52,7 +65,7 @@ const IdentityChangeModal: React.FC<ReduxProps> = ({identityChange, connections,
                 <TouchableOpacity onPress={accept} style={s.secondary} testID="accept-identity">
                     <Text style={s.secondaryText}>Accept new security code</Text>
                 </TouchableOpacity>
-                <Text onPress={dismiss} style={s.later} testID="dismiss-identity">
+                <Text onPress={close} style={s.later} testID="dismiss-identity">
                     Not now
                 </Text>
             </View>
