@@ -126,7 +126,7 @@
         "redux": "^4.1.2",
         "redux-persist": "^6.0.0",
         "redux-thunk": "^2.4.0",
-        "stick-protocol-handlers": "https://github.com/sticknet/stick-protocol/releases/download/handlers-1.4.0/stick-protocol-handlers-1.4.0.tgz",
+        "stick-protocol-handlers": "https://github.com/sticknet/stick-protocol/releases/download/handlers-1.4.1/stick-protocol-handlers-1.4.1.tgz",
         "uilib-native": "^5.0.1",
         "viem": "2.21.56"
     },
