@@ -1,6 +1,6 @@
 
 import ExpoModulesCore
-import StickProtocolLib
+import StickProtocol
 import SignalArgon2
 import Photos
 import SimpleKeychain
@@ -389,7 +389,7 @@ public class StickProtocolModule: Module {
     // --- Helper Methods ---
 
     /// expo-modules-core hands JS numbers inside `[String: Any]` arguments to Swift as `Double`
-    /// (and booleans as `Bool`). StickProtocolLib force-casts those values (`as! UInt32`,
+    /// (and booleans as `Bool`). The library force-casts those values (`as! UInt32`,
     /// `as! Int32`, `as! Bool`), which only succeeds for `NSNumber`-backed values. Re-box them so
     /// the casts keep working; the Android module does the equivalent in Kotlin.
     private func normalized(_ value: Any) -> Any {

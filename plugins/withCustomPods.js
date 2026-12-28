@@ -1,16 +1,17 @@
 const {withPodfile} = require('@expo/config-plugins');
 
-// The Stick protocol library for iOS, as a pod built from the stick-protocol repository at this tag (the podspec
-// lives in ios/StickProtocol there, so it is named by URL; its `source` points the pod at the same tag). The Android
-// library is the JitPack artifact of the bare tag, pinned in modules/stick-protocol/android/build.gradle.
-const STICK_PROTOCOL_IOS_TAG = 'ios-1.3.3';
-const STICK_PROTOCOL_PODSPEC = `https://raw.githubusercontent.com/sticknet/stick-protocol/${STICK_PROTOCOL_IOS_TAG}/ios/StickProtocol/StickProtocolLib.podspec`;
+// The Stick protocol library for iOS, the `StickProtocol` pod built from the stick-protocol repository at this tag
+// (the podspec lives in ios/StickProtocol there, so it is named by URL; its `source` points the pod at the same tag).
+// The app's own bridging module is the `ExpoStickProtocol` pod (modules/stick-protocol/ios). The Android library is
+// the JitPack artifact of the bare tag, pinned in modules/stick-protocol/android/build.gradle.
+const STICK_PROTOCOL_IOS_TAG = 'ios-1.3.4';
+const STICK_PROTOCOL_PODSPEC = `https://raw.githubusercontent.com/sticknet/stick-protocol/${STICK_PROTOCOL_IOS_TAG}/ios/StickProtocol/StickProtocol.podspec`;
 
 module.exports = (config) => {
     return withPodfile(config, (config) => {
         // These are the lines that get lost during --clean
         const gitPods = `
-  pod 'StickProtocolLib', :podspec => '${STICK_PROTOCOL_PODSPEC}'
+  pod 'StickProtocol', :podspec => '${STICK_PROTOCOL_PODSPEC}'
   pod 'YapDatabase/SQLCipher', :git => 'https://github.com/signalapp/YapDatabase.git', branch: 'signal-release', :modular_headers => true
   pod 'GRKOpenSSLFramework', :git => 'https://github.com/signalapp/GRKOpenSSLFramework', :branch => 'mkirk/1.0.2t'
     `;

@@ -12,13 +12,13 @@
 
 // `internal import`: the Expo-generated ExpoModulesProvider.swift in this target imports the app's modules as
 // internal, and Swift rejects a module imported with mixed access levels. The key database comes from the protocol
-// library's pod (StickProtocolLib), not from the app's Expo module.
+// library's pod (StickProtocol), not from the app's Expo module (ExpoStickProtocol).
 internal import UserNotifications
 internal import Alamofire
 internal import SimpleKeychain
 internal import SwiftyJSON
 internal import YapDatabase
-internal import StickProtocolLib
+internal import StickProtocol
 
 // The extension's bundle id is "<app bundle id>.NotificationServiceExtension"; the app's id
 // selects the keychain service, the app group and the shared database for both variants.

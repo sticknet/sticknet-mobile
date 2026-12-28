@@ -1,5 +1,8 @@
 Pod::Spec.new do |s|
-  s.name           = 'StickProtocol'
+  # The bridging module between JavaScript and the protocol library. Its Swift module is ExpoStickProtocol; the
+  # library's is StickProtocol, so the two cannot share a name. The JavaScript-facing name stays 'StickProtocol'
+  # (Name("StickProtocol") in StickProtocolModule.swift, requireNativeModule('StickProtocol') in the wrapper).
+  s.name           = 'ExpoStickProtocol'
   s.version        = '1.0.0'
   s.summary        = 'Native StickProtocol implementation for Expo'
   s.description    = 'Bridges the Stick protocol library to JavaScript; the key database is opened through the library.'
@@ -11,10 +14,10 @@ Pod::Spec.new do |s|
 
   s.dependency 'ExpoModulesCore'
 
-  # The protocol library itself, as the `StickProtocolLib` pod built from the stick-protocol repository at the
+  # The protocol library itself, as the `StickProtocol` pod built from the stick-protocol repository at the
   # `ios-<version>` tag the app's Podfile names (plugins/withCustomPods.js). It brings libsignal, SQLCipher,
   # YapDatabase, Argon2, CryptoSwift, Mantle and SimpleKeychain with it.
-  s.dependency 'StickProtocolLib'
+  s.dependency 'StickProtocol'
 
   # Used by the module's own Swift, and by the notification extension, which inherits the app's pods.
   s.dependency 'SimpleKeychain', '1.1.0'
