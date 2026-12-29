@@ -1,0 +1,1 @@
+Security update: stronger protection for your backed-up keys, verifiable identity key changes, and a security code on each contact's profile. Bug fixes and performance improvements.

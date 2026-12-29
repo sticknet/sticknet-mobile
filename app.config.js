@@ -4,13 +4,13 @@ export default ({config}) => ({
     ...config,
     name: IS_DEBUG ? 'Sticknet Debug' : 'Sticknet',
     slug: 'Sticknet',
-    version: '6.1.0',
+    version: '6.2.0',
     orientation: 'portrait',
     icon: IS_DEBUG ? './assets/images/icon_debug.png' : './assets/images/icon.png',
     scheme: 'sticknet',
     userInterfaceStyle: 'automatic',
     ios: {
-        buildNumber: '65',
+        buildNumber: '66',
         // iPhone only, as every pre-Expo release was. iPad support would need 13" iPad screenshots and iPad review.
         supportsTablet: false,
         bundleIdentifier: IS_DEBUG ? 'com.stiiick.debug' : 'com.stiiick',
@@ -103,7 +103,7 @@ export default ({config}) => ({
         // The UI is hard-coded light; following the system theme on Android made dark-mode defaults leak in
         // (white text in inputs, dark dialogs). The pre-Expo project used Theme.AppCompat.Light for this reason.
         userInterfaceStyle: 'light',
-        versionCode: 95,
+        versionCode: 96,
         adaptiveIcon: {
             foregroundImage: './assets/images/icon.png',
             backgroundColor: '#000000'
