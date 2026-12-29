@@ -45,7 +45,10 @@ test('Android receives JSON text with the nulls kept, and the other arguments un
     expect(mockNative.initPairwiseSession).toHaveBeenCalledWith(JSON.stringify(bundle));
 
     await wrapper.trustIdentity('u2', bundle.identityKeyChain);
-    expect(mockNative.trustIdentity).toHaveBeenCalledWith('u2', JSON.stringify(bundle.identityKeyChain));
+    expect(mockNative.trustIdentity).toHaveBeenCalledWith('u2', JSON.stringify(bundle.identityKeyChain), '[]');
+    const prior = [{ id: 1, public: 'K1', timestamp: '1' }];
+    await wrapper.trustIdentity('u2', bundle.identityKeyChain, prior);
+    expect(mockNative.trustIdentity).toHaveBeenLastCalledWith('u2', JSON.stringify(bundle.identityKeyChain), JSON.stringify(prior));
 
     await wrapper.decryptDSKs([{senderId: 'u2', stickId: 's1', key: 'k', identityKeyId: 0}]);
     expect(typeof mockNative.decryptDSKs.mock.calls[0][0]).toBe('string');
@@ -61,7 +64,10 @@ test('iOS receives the objects themselves', async () => {
     await wrapper.initPairwiseSession(bundle);
     expect(mockNative.initPairwiseSession).toHaveBeenCalledWith(bundle);
     await wrapper.trustIdentity('u2', bundle.identityKeyChain);
-    expect(mockNative.trustIdentity).toHaveBeenCalledWith('u2', bundle.identityKeyChain);
+    expect(mockNative.trustIdentity).toHaveBeenCalledWith('u2', bundle.identityKeyChain, []);
+    const prior = [{ id: 1, public: 'K1', timestamp: '1' }];
+    await wrapper.trustIdentity('u2', bundle.identityKeyChain, prior);
+    expect(mockNative.trustIdentity).toHaveBeenLastCalledWith('u2', bundle.identityKeyChain, prior);
 });
 
 test('the wrapper guards stay in place in front of the conversion', () => {

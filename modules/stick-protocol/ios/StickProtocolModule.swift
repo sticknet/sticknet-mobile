@@ -269,8 +269,8 @@ public class StickProtocolModule: Module {
         }
 
         // --- identity trust (server/IDENTITY_CHAIN.md) ---
-        AsyncFunction("trustIdentity") { (userId: String, chain: [[String: Any]]) -> String in
-            return sp.trustIdentity(userId: userId, chain: normalized(chain))
+        AsyncFunction("trustIdentity") { (userId: String, chain: [[String: Any]], priorIdentityKeys: [[String: Any]]) -> String in
+            return sp.trustIdentity(userId: userId, chain: normalized(chain), priorIdentityKeys: normalized(priorIdentityKeys))
         }
 
         AsyncFunction("acceptIdentity") { (userId: String, chain: [[String: Any]]) -> Bool in
