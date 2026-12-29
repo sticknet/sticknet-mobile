@@ -27,7 +27,8 @@ declare class NativeStickProtocolModule extends NativeModule<StickProtocolModule
     abandonPasswordChange(): Promise<void>;
 
     // Identity trust (server/IDENTITY_CHAIN.md)
-    trustIdentity(userId: string, chain: NativeObject): Promise<TIdentityStatus>;
+    /** `priorIdentityKeys`: the contact's keys the chain does not reach, as the server serves them beside it (library 1.3.3 / iOS 1.3.5). */
+    trustIdentity(userId: string, chain: NativeObject, priorIdentityKeys: NativeObject): Promise<TIdentityStatus>;
     acceptIdentity(userId: string, chain: NativeObject): Promise<boolean>;
     pendingIdentityChanges(): Promise<Array<{userId: string; key: string}>>;
     trustedIdentity(userId: string): Promise<TTrustedIdentity | null>;
@@ -138,8 +139,8 @@ const StickProtocolModule = {
     abandonPasswordChange: nativeModule.abandonPasswordChange.bind(nativeModule),
 
     // Identity trust
-    trustIdentity: (userId: string, chain: object[]): Promise<TIdentityStatus> =>
-        nativeModule.trustIdentity(userId, toNative(chain)),
+    trustIdentity: (userId: string, chain: object[], priorIdentityKeys: object[] = []): Promise<TIdentityStatus> =>
+        nativeModule.trustIdentity(userId, toNative(chain), toNative(priorIdentityKeys ?? [])),
     acceptIdentity: (userId: string, chain: object[]): Promise<boolean> =>
         nativeModule.acceptIdentity(userId, toNative(chain)),
     pendingIdentityChanges: nativeModule.pendingIdentityChanges.bind(nativeModule),

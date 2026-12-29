@@ -4,7 +4,7 @@ const {withPodfile} = require('@expo/config-plugins');
 // (the podspec lives in ios/StickProtocol there, so it is named by URL; its `source` points the pod at the same tag).
 // The app's own bridging module is the `ExpoStickProtocol` pod (modules/stick-protocol/ios). The Android library is
 // the JitPack artifact of the bare tag, pinned in modules/stick-protocol/android/build.gradle.
-const STICK_PROTOCOL_IOS_TAG = 'ios-1.3.4';
+const STICK_PROTOCOL_IOS_TAG = 'ios-1.3.5';
 const STICK_PROTOCOL_PODSPEC = `https://raw.githubusercontent.com/sticknet/stick-protocol/${STICK_PROTOCOL_IOS_TAG}/ios/StickProtocol/StickProtocol.podspec`;
 
 module.exports = (config) => {
